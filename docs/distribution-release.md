@@ -1,5 +1,7 @@
 # Vertical macOS Distribution & Updates Guide
 
+The [Pre-Alpha Build 40 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) is a manual, ad-hoc release with the Sparkle feed disabled. See [installation](../INSTALLATION.md#install-the-dmg). The signing and appcast procedures below are for future notarized releases and automatic updates.
+
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).
 - **Build Number (`CFBundleVersion`)**: strictly monotonic positive integer (`2`, `3`, ...), configured via `Scripts/build-app.sh --version 0.1.0 --build-number <N>`.
