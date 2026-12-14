@@ -1572,6 +1572,12 @@ final class FirstRunUBOLQA: NSObject, NSApplicationDelegate, WKNavigationDelegat
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKWebView!, withError error: Error) { self.navigation?.resume(throwing: error); self.navigation = nil }
 }
 
+#endif
+
+#if VERTICAL_ISOLATED_BUILD || VERTICAL_UBO_QA
+import AppKit
+import SwiftUI
+
 @available(macOS 15.4, *)
 @MainActor
 final class OnboardingAndImportQA: NSObject, NSApplicationDelegate {
@@ -1701,22 +1707,41 @@ final class OnboardingAndImportQA: NSObject, NSApplicationDelegate {
 
         let bState = BrowserState()
         let onbModel = OnboardingModel()
-        onbModel.isMuted = true
-        let discovered = VerticalMigrationService().discoverInstalledBrowsers()
-        onbModel.discoveredBrowsers = discovered
-        for b in discovered {
-            print("[ONBOARDING_QA] browser=\(b.browserName) profiles=\(b.profiles.count) hasIcon=\(b.appURL != nil)")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        var liveChoices: [String] = []
+        onbModel.onPreviewTheme = { theme in
+            liveChoices.append(theme)
+            window.appearance = VerticalController.windowAppearance(for: theme)
         }
+        onbModel.theme = "light"
+        guard window.appearance?.name == .aqua else {
+            throw NSError(domain: "OnboardingQA", code: 11, userInfo: [NSLocalizedDescriptionKey: "Light did not update the window"])
+        }
+        onbModel.theme = "dark"
+        guard window.appearance?.name == .darkAqua else {
+            throw NSError(domain: "OnboardingQA", code: 12, userInfo: [NSLocalizedDescriptionKey: "Dark did not update the window"])
+        }
+        onbModel.theme = "system"
+        guard window.appearance == nil, window.effectiveAppearance.name == NSApp.effectiveAppearance.name,
+              liveChoices == ["light", "dark", "system"], onbModel.ubolPhase == .idle else {
+            throw NSError(domain: "OnboardingQA", code: 13, userInfo: [NSLocalizedDescriptionKey: "System appearance did not restore inheritance or consent changed"])
+        }
+        print("[ONBOARDING_QA] PASS: live Light, Dark, System inheritance and unchanged consent")
+
         let onbHost = NSHostingView(rootView: OnboardingView(model: onbModel, browserState: bState))
-        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: "/tmp/vertical_onboarding_preview.png")
+        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: tmp.appendingPathComponent("welcome.png").path)
+        onbModel.step = .workspace
+        onbModel.accentHex = SpatialThemeSwatches.colors[4]
+        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: tmp.appendingPathComponent("workspace.png").path)
         onbModel.step = .importData
-        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: "/tmp/vertical_onboarding_import.png")
+        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: tmp.appendingPathComponent("import.png").path)
         onbModel.step = .protection
         onbModel.ubolPhase = .enabled
-        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: "/tmp/vertical_onboarding_protection.png")
+        try renderSnapshot(view: onbHost, size: NSSize(width: 960, height: 640), to: tmp.appendingPathComponent("protection.png").path)
 
         let guideHost = NSHostingView(rootView: GettingStartedView(onClose: {}))
-        try renderSnapshot(view: guideHost, size: NSSize(width: 760, height: 480), to: "/tmp/vertical_getting_started_preview.png")
+        try renderSnapshot(view: guideHost, size: NSSize(width: 760, height: 480), to: tmp.appendingPathComponent("guide.png").path)
         // 6. Clear Mode interior hover activation geometry (outside 4-5pt resize zone, inside 12pt strip)
         let clearBounds = NSRect(x: 0, y: 0, width: 1200, height: 800)
         let ext = VerticalController.hiddenHoverActivationWidth

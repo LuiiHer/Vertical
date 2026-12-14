@@ -90,7 +90,11 @@ final class OnboardingModel: ObservableObject {
     @Published var step: OnboardingStep = .welcome
     @Published var layoutChoice: ChromeLayout = .normal
     @Published var accentHex: String = "#3B82F6"
-    @Published var theme = "system"
+    @Published var theme = "system" {
+        didSet {
+            if theme != oldValue { onPreviewTheme?(theme) }
+        }
+    }
     @Published var searchEngine: String = "google"
     var ubolAvailable = false
     @Published var ubolPhase: UBOLConsentPhase = .idle
@@ -114,6 +118,7 @@ final class OnboardingModel: ObservableObject {
     var onRunProfileImport: (() -> Void)?
     var onSetUBOLAllSites: ((Bool) async -> Result<Void, Error>)?
     var onSetDefaultBrowser: (() async -> DefaultBrowserManager.RequestOutcome)?
+    var onPreviewTheme: ((String) -> Void)?
     var onComplete: (() -> Void)?
     var onSkip: (() -> Void)?
 
@@ -523,7 +528,10 @@ struct OnboardingView: View {
 
                         Text(tr("Space Accent"))
                             .font(.system(size: 12, weight: .semibold))
-                        ColorDialView(hex: model.accentHex) { model.accentHex = $0 }
+                        SpatialThemeSwatches(selection: model.accentHex) { model.accentHex = $0 }
+                        DisclosureGroup(tr("Ajustes del tema")) {
+                            ColorDialView(hex: model.accentHex) { model.accentHex = $0 }
+                        }
 
                         Picker(tr("Search Engine"), selection: $model.searchEngine) {
                             ForEach(searchEngines, id: \.id) { eng in

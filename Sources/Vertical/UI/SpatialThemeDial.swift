@@ -27,8 +27,6 @@ struct SpatialThemeDial: View {
     @State private var advanced = false
     @State private var hexDraft = ""
 
-    private static let presets = ["#ECA5AF", "#EAC29B", "#E4D986", "#ADD29B", "#8BC9B9",
-                                  "#91BADB", "#AAA8D5", "#D0A3D2", "#E2A3C0"]
     private var stops: [String] { state.chromeGradientStops }
     private var colors: [Color] { stops.map { Color(hex: $0) ?? .blue } }
     private var index: Int { min(selected, stops.count - 1) }
@@ -89,21 +87,11 @@ struct SpatialThemeDial: View {
                     }
                     let point = candidates.max { distance($0) < distance($1) } ?? .center
                     selected = stops.count
-                    publish(stops + [Self.presets[stops.count * 3]], points + [point])
+                    publish(stops + [SpatialThemeSwatches.colors[stops.count * 3]], points + [point])
                 }
             }
 
-            HStack(spacing: 7) {
-                ForEach(Self.presets, id: \.self) { hex in
-                    Button { setColor(hex) } label: {
-                        Circle().fill(Color(hex: hex) ?? .clear).frame(width: 21, height: 21)
-                            .overlay(Circle().strokeBorder(.primary.opacity(stops[index] == hex ? 0.85 : 0.16), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Preset: %@", hex))
-                    .help(hex)
-                }
-            }
+            SpatialThemeSwatches(selection: stops[index], onSelect: setColor)
 
             HStack(spacing: 18) {
                 surfaceControl
@@ -432,5 +420,27 @@ private struct GrainTicks: Shape {
             path.addLine(to: point(rect.width / 2 - 4))
         }
         return path
+    }
+}
+
+struct SpatialThemeSwatches: View {
+    let selection: String
+    let onSelect: (String) -> Void
+
+    static let colors = ["#ECA5AF", "#EAC29B", "#E4D986", "#ADD29B", "#8BC9B9",
+                                  "#91BADB", "#AAA8D5", "#D0A3D2", "#E2A3C0"]
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(Self.colors, id: \.self) { hex in
+                Button { onSelect(hex) } label: {
+                    Circle().fill(Color(hex: hex) ?? .clear).frame(width: 21, height: 21)
+                        .overlay(Circle().strokeBorder(.primary.opacity(selection.caseInsensitiveCompare(hex) == .orderedSame ? 0.85 : 0.16), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Preset: %@", hex))
+                .help(hex)
+            }
+        }
     }
 }

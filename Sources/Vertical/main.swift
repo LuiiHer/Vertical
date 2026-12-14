@@ -2,16 +2,18 @@ import AppKit
 import WebKit
 
 let application = NSApplication.shared
-#if VERTICAL_UBO_QA
+#if VERTICAL_ISOLATED_BUILD || VERTICAL_UBO_QA
 if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-onboarding-suite") {
     MainActor.assumeIsolated {
         let probe = OnboardingAndImportQA()
         application.delegate = probe
-        application.setActivationPolicy(.regular)
+        application.setActivationPolicy(.prohibited)
         application.run()
         exit(probe.status)
     }
 }
+#endif
+#if VERTICAL_UBO_QA
 if #available(macOS 15.4, *), let idx = CommandLine.arguments.firstIndex(of: "--qa-mem-ab"),
    CommandLine.arguments.count > idx + 1 {
     MainActor.assumeIsolated {

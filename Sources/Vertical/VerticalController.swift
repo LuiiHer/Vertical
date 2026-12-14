@@ -761,6 +761,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var firstRunAdblockPrompted = false
     private var isAdditionalWindow = false
     private var isShowingOnboarding = false
+    private var onboardingThemePreview: String?
     private var pendingFirstRunOnboarding = false
     private var onboardingOverlay: NSView?
     private var onboardingModel: OnboardingModel?
@@ -894,6 +895,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             isQA: profile.isQA || qa,
             isAdditionalWindow: isAdditionalWindow
         )
+        #if VERTICAL_ISOLATED_BUILD
+        if profile.isQA, !privateBrowsing, !isAdditionalWindow,
+           Bundle.main.object(forInfoDictionaryKey: "VerticalQAOnboarding") as? Bool == true {
+            pendingFirstRunOnboarding = true
+        }
+        #endif
         if pendingFirstRunOnboarding { config["quickAccess"] = [JSON]() }
         if !privateBrowsing && !qa, let root = profile.root {
             _ = CrashRecovery.begin(in: root)
@@ -3423,7 +3430,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         model.accentHex = initialAccent
         model.theme = initialTheme
         model.searchEngine = config["searchEngine"] as? String ?? "google"
-        model.discoveredBrowsers = migrationService.discoverInstalledBrowsers()
+        if !profile.isQA { model.discoveredBrowsers = migrationService.discoverInstalledBrowsers() }
         if #available(macOS 15.4, *) {
             model.ubolAvailable = Bundle.main.url(forResource: "manifest", withExtension: "json",
                                                 subdirectory: "BundledExtensions/ubol-stock") != nil
@@ -3494,8 +3501,16 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             return .success(())
         }
-        model.onSetDefaultBrowser = {
-            await DefaultBrowserManager().requestSetAsDefault()
+        if !profile.isQA {
+            model.onSetDefaultBrowser = {
+                await DefaultBrowserManager().requestSetAsDefault()
+            }
+        }
+
+        model.onPreviewTheme = { [weak self] theme in
+            guard let self else { return }
+            self.onboardingThemePreview = theme
+            self.applyAppearance()
         }
 
         let dismissOnboarding: (OnboardingStatus) -> Void = { [weak self, weak model] finalStatus in
@@ -3522,13 +3537,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if (self.config["searchEngine"] as? String ?? "google") != model.searchEngine {
                 model.onApplySearchEngine?(model.searchEngine)
             }
+            self.onboardingThemePreview = nil
             self.applyOnboardingAppearance(
                 layout: model.layoutChoice, theme: model.theme == initialTheme ? nil : model.theme,
                 accent: model.accentHex == initialAccent ? nil : model.accentHex, space: initialSpaceID
             )
             dismissOnboarding(.completed)
         }
-        model.onSkip = { dismissOnboarding(.skipped) }
+        model.onSkip = { [weak self] in
+            self?.onboardingThemePreview = nil
+            self?.applyAppearance()
+            dismissOnboarding(.skipped)
+        }
 
         let hosting = NSHostingView(rootView: OnboardingView(model: model, browserState: browserState)
             .environment(\.locale, AppLanguage.locale))
@@ -4913,6 +4933,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private static var appearanceObservers: [NSObjectProtocol] = []
 
     private func applyAppearance() {
+        if let preview = onboardingThemePreview {
+            Self.scheduledWindows.remove(self)
+            setWindowScheme(preview, animated: false)
+            return
+        }
         let scheme = config["colorScheme"] as? String
         if scheme == "scheduled" {
             Self.scheduledWindows.add(self)
@@ -4961,13 +4986,16 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
-    private func setWindowScheme(_ scheme: String?, animated: Bool) {
-        let target: NSAppearance?
+    static func windowAppearance(for scheme: String?) -> NSAppearance? {
         switch scheme {
-        case "dark": target = NSAppearance(named: .darkAqua)
-        case "light": target = NSAppearance(named: .aqua)
-        default: target = nil
+        case "dark": return NSAppearance(named: .darkAqua)
+        case "light": return NSAppearance(named: .aqua)
+        default: return nil
         }
+    }
+
+    private func setWindowScheme(_ scheme: String?, animated: Bool) {
+        let target = Self.windowAppearance(for: scheme)
         guard window.appearance?.name != target?.name else { return }
         if animated, window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             NSAnimationContext.runAnimationGroup { context in

@@ -8,7 +8,7 @@ Vertical is in **Pre-Alpha** development. The source is public and [build 40 is 
 
 ## Install the DMG
 
-First launch through Finder and Gatekeeper has not yet been validated. macOS may block the app.
+The maintainer opened the public B40 download on one Mac after an initial Gatekeeper block, using the per-app exception in System Settings. Other Macs may behave differently.
 
 1. In Safari, open the [build 40 prerelease](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) and select **Vertical-0.1.0-build40-arm64.dmg** under **Assets**. GitHub sign-in is not required. The prerelease includes `SHA256SUMS` for optional integrity verification.
 2. Mount the DMG, copy **Vertical** to **Applications**, and open that copy from Finder.

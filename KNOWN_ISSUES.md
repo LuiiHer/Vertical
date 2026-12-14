@@ -4,7 +4,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 
 ## Release & distribution status (`0.1.0` public source vs binary DMG)
 
-The [experimental Apple silicon build 40 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) is available for manual installation. It is ad-hoc signed and not notarized. First launch through Gatekeeper has not yet been validated.
+The [experimental Apple silicon build 40 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) is available for manual installation. It is ad-hoc signed and not notarized. The maintainer verified first launch on one Mac using the per-app Gatekeeper exception. Compatibility on other Macs is unverified.
 
 | Area | Current evidence & open items |
 | --- | --- |
