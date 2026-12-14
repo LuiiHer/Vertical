@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vertical QA Conversation</title>
+<style>
+body { font: 16px system-ui; max-width: 760px; margin: 36px auto 120px; }
+article { border-bottom: 1px solid #aaa4; padding: 16px 0; }
+pre { white-space: pre-wrap; background: #8881; padding: 12px; }
+textarea { position: fixed; bottom: 18px; width: min(70vw, 700px); padding: 12px; }
+</style>
+<main></main>
+<textarea aria-label="Composer"></textarea>
+<script>
+const feed = document.querySelector('main');
+const composer = document.querySelector('textarea');
+let turnCount = 0;
+const documentID = Math.random().toString(36).slice(2);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function addTurns(count) {
+    for (let i = 0; i < count; ++i) {
+        const index = ++turnCount;
+        const turn = document.createElement('article');
+        turn.innerHTML = '<h2></h2><p></p><pre><code></code></pre><details><summary>References</summary><ul></ul></details>';
+        turn.querySelector('h2').textContent = index % 2 ? 'Prompt ' + index : 'Response ' + index;
+        turn.querySelector('p').textContent = 'Review the example and identify trade-offs in its assumptions. '.repeat(8);
+        turn.querySelector('code').textContent = Array.from(
+            {length: 12}, (_, n) => 'const item_' + n + ' = model.items[' + (index + n) + '];'
+        ).join('\n');
+        const references = turn.querySelector('ul');
+        for (let n = 0; n < 5; ++n) {
+            const item = document.createElement('li');
+            item.textContent = 'Fixture reference ' + (index + n);
+            references.append(item);
+        }
+        feed.append(turn);
+    }
+}
+
+async function mark(phase) {
+    const fields = new URLSearchParams({
+        phase, documentID, turns: turnCount, visibility: document.visibilityState,
+        scroll: Math.round(scrollY), draftLength: composer.value.length,
+    });
+    await fetch('/sample?' + fields, {cache: 'no-store'});
+}
+
+async function run() {
+    const brief = new URLSearchParams(location.search).has('brief');
+    addTurns(20 + (brief ? 0 : 80));
+    await mark('idle');
+    await pause(2000);
+    composer.focus({preventScroll: true});
+    for (let step = 1; step <= (brief ? 4 : 8); ++step) {
+        addTurns(brief ? 20 : 50);
+        composer.value += 'A local draft. ';
+        composer.dispatchEvent(new InputEvent('input', {bubbles: true}));
+        scrollTo(0, document.body.scrollHeight);
+        await mark('growth-' + step);
+        await pause(800);
+    }
+    composer.blur();
+    await mark('recovery-start');
+}
+
+run().catch(console.error);
+</script>

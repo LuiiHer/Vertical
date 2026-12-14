@@ -1,0 +1,37 @@
+name: Vertical CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vertical-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-build:
+    name: macOS native build and static checks
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Static checks (projection, localization, security transports, release tools, rule JSON)
+        run: |
+          python3 -m json.tool Resources/ContentRules.json > /dev/null
+          python3 Scripts/check-localization.py
+          python3 Scripts/check-sidebar-projection.py
+          python3 Scripts/check-security-transports.py
+          python3 -m unittest Tests/check-release-tools.py
+      - name: Validate curated source snapshot (including docs and metadata)
+        shell: bash
+        run: bash Scripts/release/export-clean-source.sh --ref HEAD --output "$RUNNER_TEMP/vertical-source-export"
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Compile native Swift target (no personal signing cert required)
+        run: swift build -c release

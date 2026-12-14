@@ -1,0 +1,8 @@
+||localhost/blocked.png$image
+||localhost/allowed.png$image
+@@||localhost/allowed.png$image
+||localhost/redirect.js$script,redirect=noopjs
+||localhost/frame-block.png$image,domain=localhost
+localhost##+js(set-constant, __verticalFixture, true)
+localhost##.fixture-ad
+||localhost^$stylesheet,domain=localhost

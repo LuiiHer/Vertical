@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private)
+    url: https://github.com/LuiiHer/Vertical/security/advisories/new
+    about: Please report security vulnerabilities privately — never in public issues.
+  - name: User Guide & Known Issues
+    url: https://github.com/LuiiHer/Vertical/blob/main/USER_GUIDE.md
+    about: Read the User Guide and Known Issues before opening a bug report.

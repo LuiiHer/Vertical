@@ -1,0 +1,486 @@
+[
+ {
+  "id": "ublock-filters",
+  "name": "uBlock filters \u2013 Ads, trackers, and more",
+  "group": "default",
+  "enabled": true,
+  "trusted": true,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
+   "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
+   "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+   "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt",
+   "https://ublockorigin.github.io/uAssets/filters/ubol-filters.txt"
+  ],
+  "homeURL": "https://github.com/uBlockOrigin/uAssets"
+ },
+ {
+  "id": "easylist",
+  "name": "EasyList",
+  "group": "default",
+  "enabled": true,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt"
+  ],
+  "homeURL": "https://easylist.to/"
+ },
+ {
+  "id": "easyprivacy",
+  "name": "EasyPrivacy",
+  "group": "default",
+  "enabled": true,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easyprivacy.txt"
+  ],
+  "homeURL": "https://easylist.to/"
+ },
+ {
+  "id": "adguard-mobile",
+  "name": "AdGuard/uBO \u2013 Mobile Ads",
+  "group": "ads",
+  "enabled": false,
+  "tags": "mobile",
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/filters/filters-mobile.txt",
+   "https://filters.adtidy.org/extension/ublock/filters/11.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "block-lan",
+  "name": "Block Outsider Intrusion into LAN",
+  "group": "privacy",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/filters/lan-block.txt"
+  ],
+  "homeURL": "https://github.com/uBlockOrigin/uAssets"
+ },
+ {
+  "id": "annoyances-ai",
+  "name": "EasyList \u2013 AI Widgets",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-ai.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-cookies",
+  "name": "EasyList/uBO \u2013 Cookie Notices",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt",
+   "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-overlays",
+  "name": "EasyList/uBO \u2013 Overlay Notices",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-newsletters.txt",
+   "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-social",
+  "name": "EasyList \u2013 Social Widgets",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-social.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-widgets",
+  "name": "EasyList \u2013 Chat Widgets",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-chat.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-others",
+  "name": "EasyList \u2013 Other Annoyances",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "annoyances-notifications",
+  "name": "EasyList \u2013 Notifications",
+  "group": "annoyances",
+  "enabled": false,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt"
+  ],
+  "homeURL": "https://github.com/easylist/easylist#fanboy-lists"
+ },
+ {
+  "id": "ublock-experimental",
+  "name": "uBlock filters \u2013 Experimental",
+  "enabled": false,
+  "trusted": true,
+  "urls": [
+   "https://ublockorigin.github.io/uAssets/filters/experimental.min.txt"
+  ],
+  "homeURL": "https://github.com/uBlockOrigin/uAssets"
+ },
+ {
+  "id": "ubol-tests",
+  "name": "uBO Lite Test Filters",
+  "enabled": false,
+  "trusted": true,
+  "urls": [
+   "https://ublockorigin.github.io/uBOL-home/tests/test-filters.txt"
+  ],
+  "homeURL": "https://ublockorigin.github.io/uBOL-home/tests/test-filters.html"
+ },
+ {
+  "id": "alb-0",
+  "group": "regions",
+  "lang": "sq",
+  "name": "\ud83c\udde6\ud83c\uddf1al \ud83c\uddfd\ud83c\uddf0xk: Adblock List for Albania",
+  "tags": "ads albania shqipja",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/AnXh3L0/blocklist/master/albanian-easylist-addition/Albania.txt"
+  ],
+  "homeURL": "https://github.com/AnXh3L0/blocklist"
+ },
+ {
+  "id": "chn-0",
+  "group": "regions",
+  "lang": "ug zh",
+  "name": "\ud83c\udde8\ud83c\uddf3cn \ud83c\uddf9\ud83c\uddfctw: AdGuard Chinese (\u4e2d\u6587)",
+  "tags": "ads chinese \u4e2d\u6587",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/224.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "cze-0",
+  "group": "regions",
+  "lang": "cs sk",
+  "name": "\ud83c\udde8\ud83c\uddffcz \ud83c\uddf8\ud83c\uddf0sk: EasyList Czech and Slovak",
+  "tags": "ads czech \u010desk\u00e1 slovak slovensk\u00e1",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/tomasko126/easylistczechandslovak/master/filters.txt"
+  ],
+  "homeURL": "https://github.com/tomasko126/easylistczechandslovak"
+ },
+ {
+  "id": "deu-0",
+  "group": "regions",
+  "lang": "de dsb hsb lb rm",
+  "name": "\ud83c\udde9\ud83c\uddeade \ud83c\udde8\ud83c\uddedch \ud83c\udde6\ud83c\uddf9at: EasyList Germany",
+  "tags": "ads german deutschland luxembourgish l\u00ebtzebuerg romansh",
+  "enabled": false,
+  "urls": [
+   "https://easylist.to/easylistgermany/easylistgermany.txt"
+  ],
+  "homeURL": "https://forums.lanik.us/viewforum.php?f=90"
+ },
+ {
+  "id": "est-0",
+  "group": "regions",
+  "lang": "et",
+  "name": "\ud83c\uddea\ud83c\uddeaee: Eesti saitidele kohandatud filter",
+  "enabled": false,
+  "urls": [
+   "https://ubo-et.lepik.io/list.txt"
+  ],
+  "homeURL": "https://github.com/sander85/uBO-et"
+ },
+ {
+  "id": "fin-0",
+  "group": "regions",
+  "lang": "fi",
+  "name": "\ud83c\uddeb\ud83c\uddeefi: Adblock List for Finland",
+  "tags": "ads finnish",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/finnish-easylist-addition/finnish-easylist-addition/gh-pages/Finland_adb.txt"
+  ],
+  "homeURL": "https://github.com/finnish-easylist-addition/finnish-easylist-addition"
+ },
+ {
+  "id": "fra-0",
+  "group": "regions",
+  "lang": "ar br ff fr lb oc son",
+  "name": "\ud83c\uddeb\ud83c\uddf7fr \ud83c\udde7\ud83c\uddeabe \ud83c\udde8\ud83c\udde6ca: AdGuard Fran\u00e7ais",
+  "tags": "ads french",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/16.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "grc-0",
+  "group": "regions",
+  "lang": "el",
+  "name": "\ud83c\uddec\ud83c\uddf7gr \ud83c\udde8\ud83c\uddfecy: Greek AdBlock Filter",
+  "tags": "ads greek",
+  "enabled": false,
+  "urls": [
+   "https://www.void.gr/kargig/void-gr-filters.txt"
+  ],
+  "homeURL": "https://github.com/kargig/greek-adblockplus-filter"
+ },
+ {
+  "id": "hun-0",
+  "group": "regions",
+  "lang": "hu",
+  "name": "\ud83c\udded\ud83c\uddfahu: hufilter",
+  "tags": "ads hungarian",
+  "enabled": false,
+  "urls": [
+   "https://cdn.jsdelivr.net/gh/hufilter/hufilter@gh-pages/hufilter-ublock.txt"
+  ],
+  "homeURL": "https://github.com/hufilter/hufilter"
+ },
+ {
+  "id": "ind-0",
+  "group": "regions",
+  "lang": "as bn gu hi kn ml mr ne pa si ta te",
+  "name": "\ud83c\uddee\ud83c\uddf3in \ud83c\uddf1\ud83c\uddf0lk \ud83c\uddf3\ud83c\uddf5np: IndianList",
+  "tags": "ads assamese bengali gujarati hindi kannada malayalam marathi nepali punjabi sinhala tamil telugu",
+  "enabled": false,
+  "urls": [
+   "https://easylist-downloads.adblockplus.org/indianlist.txt"
+  ],
+  "homeURL": "https://github.com/mediumkreation/IndianList"
+ },
+ {
+  "id": "isl-0",
+  "group": "regions",
+  "lang": "is",
+  "name": "\ud83c\uddee\ud83c\uddf8is: Icelandic ABP List",
+  "tags": "ads icelandic",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/brave/adblock-lists/master/custom/is.txt"
+  ],
+  "homeURL": "https://github.com/brave/adblock-lists/issues"
+ },
+ {
+  "id": "isr-0",
+  "group": "regions",
+  "lang": "he",
+  "name": "\ud83c\uddee\ud83c\uddf1il: EasyList Hebrew",
+  "tags": "ads hebrew",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/easylist/EasyListHebrew/master/EasyListHebrew.txt"
+  ],
+  "homeURL": "https://github.com/easylist/EasyListHebrew"
+ },
+ {
+  "id": "ita-0",
+  "group": "regions",
+  "lang": "it lij",
+  "name": "\ud83c\uddee\ud83c\uddf9it: EasyList Italy",
+  "tags": "ads italian",
+  "enabled": false,
+  "urls": [
+   "https://easylist-downloads.adblockplus.org/easylistitaly.txt"
+  ],
+  "homeURL": "https://forums.lanik.us/viewforum.php?f=96"
+ },
+ {
+  "id": "jpn-1",
+  "group": "regions",
+  "lang": "ja",
+  "name": "\ud83c\uddef\ud83c\uddf5jp: AdGuard Japanese",
+  "tags": "ads japanese \u65e5\u672c\u8a9e",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/7.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "kor-1",
+  "group": "regions",
+  "lang": "ko",
+  "name": "\ud83c\uddf0\ud83c\uddf7kr: \ud55c\uad6d\uc5b4 (Korean)",
+  "tags": "ads korean \ud55c\uad6d\uc5b4",
+  "enabled": false,
+  "urls": [
+   "https://cdn.jsdelivr.net/npm/@filteringdev/filterslists-ko@latest/dist/filterslist-uBlockOrigin-classic.txt"
+  ],
+  "homeURL": "https://github.com/FilteringDev/filterslists-KO#filteringdevfilterslists-ko"
+ },
+ {
+  "id": "ltu-0",
+  "group": "regions",
+  "lang": "lt",
+  "name": "\ud83c\uddf1\ud83c\uddf9lt: EasyList Lithuania",
+  "tags": "ads lithuanian",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/EasyList-Lithuania/easylist_lithuania/master/easylistlithuania.txt"
+  ],
+  "homeURL": "https://github.com/EasyList-Lithuania/easylist_lithuania"
+ },
+ {
+  "id": "lva-0",
+  "group": "regions",
+  "lang": "lv",
+  "name": "\ud83c\uddf1\ud83c\uddfblv: Latvian List",
+  "tags": "ads latvian",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/Latvian-List/adblock-latvian/master/lists/latvian-list.txt"
+  ],
+  "homeURL": "https://github.com/Latvian-List/adblock-latvian"
+ },
+ {
+  "id": "mkd-0",
+  "group": "regions",
+  "lang": "mk",
+  "name": "\ud83c\uddf2\ud83c\uddf0mk: Macedonian adBlock Filters",
+  "tags": "ads macedonian",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/DeepSpaceHarbor/Macedonian-adBlock-Filters/master/Filters"
+  ],
+  "homeURL": "https://github.com/DeepSpaceHarbor/Macedonian-adBlock-Filters"
+ },
+ {
+  "id": "nld-0",
+  "group": "regions",
+  "lang": "af fy nl",
+  "name": "\ud83c\uddf3\ud83c\uddf1nl \ud83c\udde7\ud83c\uddeabe: AdGuard Dutch",
+  "tags": "ads afrikaans be belgi\u00eb frisian dutch flemish nederlands netherlands nl sr suriname za",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/8.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "rou-1",
+  "group": "regions",
+  "lang": "ro",
+  "name": "\ud83c\uddf7\ud83c\uddf4ro \ud83c\uddf2\ud83c\udde9md: Romanian Ad (ROad) Block List Light",
+  "tags": "ads romanian rom\u00e2n\u0103 moldavian moldoveneasc\u0103 \u043c\u043e\u043b\u0434\u043e\u0432\u0435\u043d\u044f\u0441\u043a\u044d",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/tcptomato/ROad-Block/master/road-block-filters-light.txt"
+  ],
+  "homeURL": "https://github.com/tcptomato/ROad-Block"
+ },
+ {
+  "id": "spa-0",
+  "group": "regions",
+  "lang": "an ast ca cak es eu gl gn trs quz",
+  "name": "\ud83c\uddea\ud83c\uddf8es \ud83c\udde6\ud83c\uddf7ar \ud83c\uddf2\ud83c\uddfdmx \ud83c\udde8\ud83c\uddf4co: EasyList Spanish",
+  "tags": "ads aragonese basque catalan spanish espa\u00f1ol galician guarani",
+  "enabled": false,
+  "urls": [
+   "https://easylist-downloads.adblockplus.org/easylistspanish.txt"
+  ],
+  "homeURL": "https://forums.lanik.us/viewforum.php?f=103"
+ },
+ {
+  "id": "spa-1",
+  "group": "regions",
+  "lang": "an ast ca cak es eu gl gn trs pt quz",
+  "name": "\ud83c\uddea\ud83c\uddf8es \ud83c\udde6\ud83c\uddf7ar \ud83c\udde7\ud83c\uddf7br \ud83c\uddf5\ud83c\uddf9pt: AdGuard Spanish/Portuguese",
+  "tags": "ads aragonese basque catalan spanish espa\u00f1ol galician guarani portuguese portugu\u00eas",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/9.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "svn-0",
+  "group": "regions",
+  "lang": "sl",
+  "name": "\ud83c\uddf8\ud83c\uddeesi: Slovenian List",
+  "tags": "ads slovenian slovenski",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/betterwebleon/slovenian-list/master/filters.txt"
+  ],
+  "homeURL": "https://github.com/betterwebleon/slovenian-list"
+ },
+ {
+  "id": "swe-1",
+  "group": "regions",
+  "lang": "sv",
+  "name": "\ud83c\uddf8\ud83c\uddease: Frellwit's Swedish Filter",
+  "tags": "ads swedish svenska",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/lassekongo83/Frellwits-filter-lists/master/Frellwits-Swedish-Filter.txt"
+  ],
+  "homeURL": "https://github.com/lassekongo83/Frellwits-filter-lists"
+ },
+ {
+  "id": "tha-0",
+  "group": "regions",
+  "lang": "th",
+  "name": "\ud83c\uddf9\ud83c\uddedth: EasyList Thailand",
+  "tags": "ads thai \u0e44\u0e17\u0e22",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/easylist-thailand/easylist-thailand/master/subscription/easylist-thailand.txt"
+  ],
+  "homeURL": "https://github.com/easylist-thailand/easylist-thailand"
+ },
+ {
+  "id": "tur-0",
+  "group": "regions",
+  "lang": "tr",
+  "name": "\ud83c\uddf9\ud83c\uddf7tr: AdGuard Turkish",
+  "tags": "ads turkish t\u00fcrk\u00e7e",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/13.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "ukr-0",
+  "group": "regions",
+  "lang": "uk",
+  "name": "\ud83c\uddfa\ud83c\udde6ua: AdGuard Ukrainian",
+  "tags": "ads ukraine \u0443\u043a\u0440\u0430\u0457\u043d\u0430",
+  "enabled": false,
+  "urls": [
+   "https://filters.adtidy.org/extension/ublock/filters/23.txt"
+  ],
+  "homeURL": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters"
+ },
+ {
+  "id": "vie-1",
+  "group": "regions",
+  "lang": "vi",
+  "name": "\ud83c\uddfb\ud83c\uddf3vn: ABPVN List",
+  "tags": "ads vietnamese vi\u1ec7t",
+  "enabled": false,
+  "urls": [
+   "https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn_ublock.txt"
+  ],
+  "homeURL": "https://abpvn.com/"
+ }
+]

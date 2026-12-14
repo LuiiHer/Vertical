@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Allow a website to use your camera when you choose.";
+"NSMicrophoneUsageDescription" = "Allow a website to use your microphone when you choose.";
+"NSLocationUsageDescription" = "Allow a website to request your location when you choose.";

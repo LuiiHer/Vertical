@@ -1,0 +1,86 @@
+{
+  "colorScheme": "dark",
+  "topBarMode": "full",
+  "searchEngine": "google",
+  "homeUrl": "vertical://newtab",
+  "restoreSession": true,
+  "startupBehavior": "restore-session",
+  "accentColor": "blue",
+  "appIcon": "principal",
+  "sidebarPosition": "left",
+  "urlBarPosition": "top",
+  "extensionPaths": [],
+  "quickAccess": [
+    {
+      "id": "github",
+      "name": "GitHub",
+      "url": "https://github.com/"
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "url": "https://www.youtube.com/"
+    },
+    {
+      "id": "x",
+      "name": "X / Twitter",
+      "url": "https://x.com/"
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit",
+      "url": "https://www.reddit.com/"
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "url": "https://chatgpt.com/"
+    }
+  ],
+  "sidebarMode": "expanded",
+  "pinnedTabsColumns": "auto",
+  "forceHttps": true,
+  "blockThirdPartyCookies": true,
+  "blockWebRtcLeak": true,
+  "shieldEnabled": true,
+  "hoverExpand": true,
+  "trackpadGestures": true,
+  "pinchZoom": true,
+  "peekEnabled": true,
+  "littleArcEnabled": true,
+  "tabHibernationMinutes": "15",
+  "tabDensity": "editorial",
+  "frameRadius": "10px",
+  "texture": "grain",
+  "material": "solid",
+  "spaceThemeMode": "per-space",
+  "spaces": [
+    {
+      "id": "space-general",
+      "name": "General",
+      "icon": "Compass",
+      "color": "#3B82F6"
+    },
+    {
+      "id": "space-work",
+      "name": "Trabajo",
+      "icon": "Briefcase",
+      "color": "#00F5A0"
+    },
+    {
+      "id": "space-creative",
+      "name": "Creatividad",
+      "icon": "Sparkles",
+      "color": "#8A2BE2"
+    },
+    {
+      "id": "space-personal",
+      "name": "Personal",
+      "icon": "Folder",
+      "color": "#FF6B6B"
+    }
+  ],
+  "activeSpaceId": "space-general",
+  "favorites": [],
+  "autoArchiveHours": 24
+}

@@ -1,0 +1,628 @@
+{
+  "release_tag": "2026.1127.1828",
+  "safari_archive": "uBOLite_2026.1127.1828.safari.zip",
+  "safari_archive_sha256": "d5d316ca151789b696d3f6ffcedceefa48ee0c60d037c85bab6ed421a9abefa6",
+  "upstream_repositories": {
+    "uBOL-home": {
+      "url": "https://github.com/uBlockOrigin/uBOL-home",
+      "commit": "ecd9790e0e74f0084734f632e10b668569270b04",
+      "license": "GPL-3.0"
+    },
+    "uBlock": {
+      "url": "https://github.com/gorhill/uBlock",
+      "commit": "e159d57496ebacd6cfa3a30e6e8d618ee2dcb6a9",
+      "license": "GPL-3.0"
+    },
+    "publish-extension": {
+      "url": "https://github.com/gorhill/publish-extension",
+      "commit": "e45c4c9b9deff033ceabf5b6717967ebca2dce67",
+      "license": "GPL-3.0"
+    }
+  },
+  "embedded_third_party_notices": [
+    {
+      "path": "css/fonts/Inter/LICENSE.txt",
+      "name": "Inter",
+      "license": "OFL-1.1"
+    },
+    {
+      "path": "lib/csstree/LICENSE",
+      "name": "css-tree",
+      "license": "MIT"
+    },
+    {
+      "path": "lib/codemirror/codemirror.LICENSE",
+      "name": "CodeMirror",
+      "license": "MIT"
+    },
+    {
+      "path": "lib/codemirror/codemirror-quickstart.LICENSE",
+      "name": "codemirror-quickstart",
+      "license": "MIT"
+    },
+    {
+      "path": "lib/regexanalyzer/README.md",
+      "name": "RegexAnalyzer",
+      "license": "Copyleft"
+    },
+    {
+      "path": "img/flags-of-the-world/README",
+      "name": "flags-of-the-world (flagpedia.net)",
+      "license": "Public Domain"
+    }
+  ],
+  "redistribution_status": {
+    "public_source_export": "Excluded from git/tar; users may build offline with --without-ubol (built-in ContentRules.json active) or stage upstream via --ubol-stock-zip / build-stock.sh.",
+    "compiled_binary_redistribution": "BLOCKED until corresponding-source filter inputs are archived and GPL-3.0-incompatible/unverified regional lists (including pol-0 CC BY-NC-SA 4.0) are resolved."
+  },
+  "rulesets": [
+    {
+      "id": "ublock-filters",
+      "name": "uBlock filters \u2013 Ads, trackers, and more",
+      "group": "default",
+      "enabled_by_default": true,
+      "home_url": "https://github.com/uBlockOrigin/uAssets",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
+        "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
+        "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+        "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt",
+        "https://ublockorigin.github.io/uAssets/filters/ubol-filters.txt"
+      ],
+      "observed_license": "GPL-3.0 (uAssets)"
+    },
+    {
+      "id": "easylist",
+      "name": "EasyList",
+      "group": "default",
+      "enabled_by_default": true,
+      "home_url": "https://easylist.to/",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList)"
+    },
+    {
+      "id": "easyprivacy",
+      "name": "EasyPrivacy",
+      "group": "default",
+      "enabled_by_default": true,
+      "home_url": "https://easylist.to/",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easyprivacy.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList)"
+    },
+    {
+      "id": "adguard-mobile",
+      "name": "AdGuard/uBO \u2013 Mobile Ads",
+      "group": "ads",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/filters/filters-mobile.txt",
+        "https://filters.adtidy.org/extension/ublock/filters/11.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters + uAssets)"
+    },
+    {
+      "id": "block-lan",
+      "name": "Block Outsider Intrusion into LAN",
+      "group": "privacy",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/uBlockOrigin/uAssets",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/filters/lan-block.txt"
+      ],
+      "observed_license": "GPL-3.0 (uAssets)"
+    },
+    {
+      "id": "annoyances-ai",
+      "name": "EasyList \u2013 AI Widgets",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-ai.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-cookies",
+      "name": "EasyList/uBO \u2013 Cookie Notices",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt",
+        "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-overlays",
+      "name": "EasyList/uBO \u2013 Overlay Notices",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-newsletters.txt",
+        "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-social",
+      "name": "EasyList \u2013 Social Widgets",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-social.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-widgets",
+      "name": "EasyList \u2013 Chat Widgets",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-chat.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-others",
+      "name": "EasyList \u2013 Other Annoyances",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "annoyances-notifications",
+      "name": "EasyList \u2013 Notifications",
+      "group": "annoyances",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/easylist#fanboy-lists",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (EasyList + uAssets)"
+    },
+    {
+      "id": "ublock-experimental",
+      "name": "uBlock filters \u2013 Experimental",
+      "group": "",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/uBlockOrigin/uAssets",
+      "source_urls": [
+        "https://ublockorigin.github.io/uAssets/filters/experimental.min.txt"
+      ],
+      "observed_license": "GPL-3.0 (uAssets)"
+    },
+    {
+      "id": "ubol-tests",
+      "name": "uBO Lite Test Filters",
+      "group": "",
+      "enabled_by_default": false,
+      "home_url": "https://ublockorigin.github.io/uBOL-home/tests/test-filters.html",
+      "source_urls": [
+        "https://ublockorigin.github.io/uBOL-home/tests/test-filters.txt"
+      ],
+      "observed_license": "GPL-3.0 (uBOL-home)"
+    },
+    {
+      "id": "alb-0",
+      "name": "\ud83c\udde6\ud83c\uddf1al \ud83c\uddfd\ud83c\uddf0xk: Adblock List for Albania",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AnXh3L0/blocklist",
+      "source_urls": [
+        "https://raw.githubusercontent.com/AnXh3L0/blocklist/master/albanian-easylist-addition/Albania.txt"
+      ],
+      "observed_license": "Unlicense (header in Albania.txt)"
+    },
+    {
+      "id": "ara-0",
+      "name": "\ud83c\uddea\ud83c\uddeceg \ud83c\uddf8\ud83c\udde6sa \ud83c\uddf2\ud83c\udde6ma \ud83c\udde9\ud83c\uddffdz: Liste AR",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=98",
+      "source_urls": [
+        "https://raw.githubusercontent.com/easylist/listear/master/Liste_AR.txt"
+      ],
+      "observed_license": "CC BY-SA 3.0 (header in Liste_AR.txt; not GPLv3 one-way compatible)"
+    },
+    {
+      "id": "bgr-0",
+      "name": "\ud83c\udde7\ud83c\uddecbg: Bulgarian Adblock list",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://stanev.org/abp/",
+      "source_urls": [
+        "https://stanev.org/abp/adblock_bg.txt"
+      ],
+      "observed_license": "UNVERIFIED (no license header in adblock_bg.txt)"
+    },
+    {
+      "id": "chn-0",
+      "name": "\ud83c\udde8\ud83c\uddf3cn \ud83c\uddf9\ud83c\uddfctw: AdGuard Chinese (\u4e2d\u6587)",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/224.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "cze-0",
+      "name": "\ud83c\udde8\ud83c\uddffcz \ud83c\uddf8\ud83c\uddf0sk: EasyList Czech and Slovak",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/tomasko126/easylistczechandslovak",
+      "source_urls": [
+        "https://raw.githubusercontent.com/tomasko126/easylistczechandslovak/master/filters.txt"
+      ],
+      "observed_license": "CC BY-SA 4.0"
+    },
+    {
+      "id": "deu-0",
+      "name": "\ud83c\udde9\ud83c\uddeade \ud83c\udde8\ud83c\uddedch \ud83c\udde6\ud83c\uddf9at: EasyList Germany",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=90",
+      "source_urls": [
+        "https://easylist.to/easylistgermany/easylistgermany.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (easylist.to licence)"
+    },
+    {
+      "id": "est-0",
+      "name": "\ud83c\uddea\ud83c\uddeaee: Eesti saitidele kohandatud filter",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/sander85/uBO-et",
+      "source_urls": [
+        "https://ubo-et.lepik.io/list.txt"
+      ],
+      "observed_license": "CC0-1.0"
+    },
+    {
+      "id": "fin-0",
+      "name": "\ud83c\uddeb\ud83c\uddeefi: Adblock List for Finland",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/finnish-easylist-addition/finnish-easylist-addition",
+      "source_urls": [
+        "https://raw.githubusercontent.com/finnish-easylist-addition/finnish-easylist-addition/gh-pages/Finland_adb.txt"
+      ],
+      "observed_license": "Unlicense"
+    },
+    {
+      "id": "fra-0",
+      "name": "\ud83c\uddeb\ud83c\uddf7fr \ud83c\udde7\ud83c\uddeabe \ud83c\udde8\ud83c\udde6ca: AdGuard Fran\u00e7ais",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/16.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "grc-0",
+      "name": "\ud83c\uddec\ud83c\uddf7gr \ud83c\udde8\ud83c\uddfecy: Greek AdBlock Filter",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/kargig/greek-adblockplus-filter",
+      "source_urls": [
+        "https://www.void.gr/kargig/void-gr-filters.txt"
+      ],
+      "observed_license": "CC BY-SA 4.0 (header in void-gr-filters.txt)"
+    },
+    {
+      "id": "hrv-0",
+      "name": "\ud83c\udded\ud83c\uddf7hr \ud83c\uddf7\ud83c\uddf8rs: Dandelion Sprout's Serbo-Croatian filters",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/DandelionSprout/adfilt#readme",
+      "source_urls": [
+        "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/SerboCroatianList.txt"
+      ],
+      "observed_license": "UNVERIFIED (GitHub NOASSERTION; no header in SerboCroatianList.txt)"
+    },
+    {
+      "id": "hun-0",
+      "name": "\ud83c\udded\ud83c\uddfahu: hufilter",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/hufilter/hufilter",
+      "source_urls": [
+        "https://cdn.jsdelivr.net/gh/hufilter/hufilter@gh-pages/hufilter-ublock.txt"
+      ],
+      "observed_license": "CC BY 4.0"
+    },
+    {
+      "id": "idn-0",
+      "name": "\ud83c\uddee\ud83c\udde9id \ud83c\uddf2\ud83c\uddfemy: ABPindo",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/ABPindo/indonesianadblockrules",
+      "source_urls": [
+        "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt"
+      ],
+      "observed_license": "UNVERIFIED (GitHub NOASSERTION; custom LICENSE URL)"
+    },
+    {
+      "id": "ind-0",
+      "name": "\ud83c\uddee\ud83c\uddf3in \ud83c\uddf1\ud83c\uddf0lk \ud83c\uddf3\ud83c\uddf5np: IndianList",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/mediumkreation/IndianList",
+      "source_urls": [
+        "https://easylist-downloads.adblockplus.org/indianlist.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (easylist.to licence)"
+    },
+    {
+      "id": "irn-0",
+      "name": "\ud83c\uddee\ud83c\uddf7ir: \u0641\u0627\u0631\u0633\u06cc (Persian)",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/PersianBlocker/PersianBlocker",
+      "source_urls": [
+        "https://raw.githubusercontent.com/PersianBlocker/PersianBlocker/main/PersianBlocker.txt"
+      ],
+      "observed_license": "AGPL-3.0"
+    },
+    {
+      "id": "isl-0",
+      "name": "\ud83c\uddee\ud83c\uddf8is: Icelandic ABP List",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/brave/adblock-lists/issues",
+      "source_urls": [
+        "https://raw.githubusercontent.com/brave/adblock-lists/master/custom/is.txt"
+      ],
+      "observed_license": "MPL-2.0"
+    },
+    {
+      "id": "isr-0",
+      "name": "\ud83c\uddee\ud83c\uddf1il: EasyList Hebrew",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist/EasyListHebrew",
+      "source_urls": [
+        "https://raw.githubusercontent.com/easylist/EasyListHebrew/master/EasyListHebrew.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (easylist.to licence)"
+    },
+    {
+      "id": "ita-0",
+      "name": "\ud83c\uddee\ud83c\uddf9it: EasyList Italy",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=96",
+      "source_urls": [
+        "https://easylist-downloads.adblockplus.org/easylistitaly.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (easylist.to licence)"
+    },
+    {
+      "id": "jpn-1",
+      "name": "\ud83c\uddef\ud83c\uddf5jp: AdGuard Japanese",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/7.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "kor-1",
+      "name": "\ud83c\uddf0\ud83c\uddf7kr: \ud55c\uad6d\uc5b4 (Korean)",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/FilteringDev/filterslists-KO#filteringdevfilterslists-ko",
+      "source_urls": [
+        "https://cdn.jsdelivr.net/npm/@filteringdev/filterslists-ko@latest/dist/filterslist-uBlockOrigin-classic.txt"
+      ],
+      "observed_license": "GPL-3.0"
+    },
+    {
+      "id": "ltu-0",
+      "name": "\ud83c\uddf1\ud83c\uddf9lt: EasyList Lithuania",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/EasyList-Lithuania/easylist_lithuania",
+      "source_urls": [
+        "https://raw.githubusercontent.com/EasyList-Lithuania/easylist_lithuania/master/easylistlithuania.txt"
+      ],
+      "observed_license": "GPL-3.0"
+    },
+    {
+      "id": "lva-0",
+      "name": "\ud83c\uddf1\ud83c\uddfblv: Latvian List",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/Latvian-List/adblock-latvian",
+      "source_urls": [
+        "https://raw.githubusercontent.com/Latvian-List/adblock-latvian/master/lists/latvian-list.txt"
+      ],
+      "observed_license": "CC BY-SA 4.0 (header in latvian-list.txt)"
+    },
+    {
+      "id": "mkd-0",
+      "name": "\ud83c\uddf2\ud83c\uddf0mk: Macedonian adBlock Filters",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/DeepSpaceHarbor/Macedonian-adBlock-Filters",
+      "source_urls": [
+        "https://raw.githubusercontent.com/DeepSpaceHarbor/Macedonian-adBlock-Filters/master/Filters"
+      ],
+      "observed_license": "MIT"
+    },
+    {
+      "id": "nld-0",
+      "name": "\ud83c\uddf3\ud83c\uddf1nl \ud83c\udde7\ud83c\uddeabe: AdGuard Dutch",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/8.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "nor-0",
+      "name": "\ud83c\uddf3\ud83c\uddf4no \ud83c\udde9\ud83c\uddf0dk \ud83c\uddee\ud83c\uddf8is: Dandelion Sprouts nordiske filtre",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/DandelionSprout/adfilt",
+      "source_urls": [
+        "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/NorwegianList.txt"
+      ],
+      "observed_license": "UNVERIFIED (GitHub NOASSERTION)"
+    },
+    {
+      "id": "pol-0",
+      "name": "\ud83c\uddf5\ud83c\uddf1pl: Oficjalne Polskie Filtry do uBlocka Origin",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/MajkiIT/polish-ads-filter",
+      "source_urls": [
+        "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt"
+      ],
+      "observed_license": "CC BY-NC-SA 4.0 (INCOMPATIBLE WITH GPL-3.0; non-commercial restriction)"
+    },
+    {
+      "id": "rou-1",
+      "name": "\ud83c\uddf7\ud83c\uddf4ro \ud83c\uddf2\ud83c\udde9md: Romanian Ad (ROad) Block List Light",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/tcptomato/ROad-Block",
+      "source_urls": [
+        "https://raw.githubusercontent.com/tcptomato/ROad-Block/master/road-block-filters-light.txt"
+      ],
+      "observed_license": "MIT"
+    },
+    {
+      "id": "rus-0",
+      "name": "\ud83c\uddf7\ud83c\uddfaru \ud83c\uddfa\ud83c\udde6ua \ud83c\uddfa\ud83c\uddffuz \ud83c\uddf0\ud83c\uddffkz: RU AdList",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=102",
+      "source_urls": [
+        "https://raw.githubusercontent.com/easylist/ruadlist/{commit}/RuAdList-uBO.txt"
+      ],
+      "observed_license": "UNVERIFIED (GitHub NONE; no header in RuAdList-uBO.txt)"
+    },
+    {
+      "id": "rus-1",
+      "name": "\ud83c\uddf7\ud83c\uddfaru \ud83c\uddfa\ud83c\udde6ua \ud83c\uddfa\ud83c\uddffuz \ud83c\uddf0\ud83c\uddffkz: RU AdList: Counters",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=102",
+      "source_urls": [
+        "https://raw.githubusercontent.com/easylist/ruadlist/master/cntblock.txt"
+      ],
+      "observed_license": "UNVERIFIED (GitHub NONE)"
+    },
+    {
+      "id": "spa-0",
+      "name": "\ud83c\uddea\ud83c\uddf8es \ud83c\udde6\ud83c\uddf7ar \ud83c\uddf2\ud83c\uddfdmx \ud83c\udde8\ud83c\uddf4co: EasyList Spanish",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://forums.lanik.us/viewforum.php?f=103",
+      "source_urls": [
+        "https://easylist-downloads.adblockplus.org/easylistspanish.txt"
+      ],
+      "observed_license": "GPL-3.0 / CC BY-SA 3.0 (easylist.to licence)"
+    },
+    {
+      "id": "spa-1",
+      "name": "\ud83c\uddea\ud83c\uddf8es \ud83c\udde6\ud83c\uddf7ar \ud83c\udde7\ud83c\uddf7br \ud83c\uddf5\ud83c\uddf9pt: AdGuard Spanish/Portuguese",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/9.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "svn-0",
+      "name": "\ud83c\uddf8\ud83c\uddeesi: Slovenian List",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/betterwebleon/slovenian-list",
+      "source_urls": [
+        "https://raw.githubusercontent.com/betterwebleon/slovenian-list/master/filters.txt"
+      ],
+      "observed_license": "Unlicense"
+    },
+    {
+      "id": "swe-1",
+      "name": "\ud83c\uddf8\ud83c\uddease: Frellwit's Swedish Filter",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/lassekongo83/Frellwits-filter-lists",
+      "source_urls": [
+        "https://raw.githubusercontent.com/lassekongo83/Frellwits-filter-lists/master/Frellwits-Swedish-Filter.txt"
+      ],
+      "observed_license": "GPL-3.0"
+    },
+    {
+      "id": "tha-0",
+      "name": "\ud83c\uddf9\ud83c\uddedth: EasyList Thailand",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/easylist-thailand/easylist-thailand",
+      "source_urls": [
+        "https://raw.githubusercontent.com/easylist-thailand/easylist-thailand/master/subscription/easylist-thailand.txt"
+      ],
+      "observed_license": "Apache-2.0"
+    },
+    {
+      "id": "tur-0",
+      "name": "\ud83c\uddf9\ud83c\uddf7tr: AdGuard Turkish",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/13.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "ukr-0",
+      "name": "\ud83c\uddfa\ud83c\udde6ua: AdGuard Ukrainian",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://github.com/AdguardTeam/AdguardFilters#adguard-filters",
+      "source_urls": [
+        "https://filters.adtidy.org/extension/ublock/filters/23.txt"
+      ],
+      "observed_license": "GPL-3.0 (AdguardFilters)"
+    },
+    {
+      "id": "vie-1",
+      "name": "\ud83c\uddfb\ud83c\uddf3vn: ABPVN List",
+      "group": "regions",
+      "enabled_by_default": false,
+      "home_url": "https://abpvn.com/",
+      "source_urls": [
+        "https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn_ublock.txt"
+      ],
+      "observed_license": "GPL-3.0"
+    }
+  ]
+}

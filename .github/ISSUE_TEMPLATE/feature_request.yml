@@ -1,0 +1,33 @@
+name: Feature proposal
+description: Suggest a thoughtful improvement to Vertical.
+title: "[Proposal]: "
+body:
+  - type: markdown
+    attributes:
+      value: Please review PHILOSOPHY.md and ROADMAP.md. Proposals are welcome; acceptance and timelines are not guaranteed.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed experience
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: impact
+    attributes:
+      label: Privacy, performance, accessibility and native macOS considerations
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Participation
+      options:
+        - label: I would be interested in helping implement or test this.

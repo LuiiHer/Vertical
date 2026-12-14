@@ -1,0 +1,37 @@
+# Roadmap
+
+Vertical is a native, minimal and customizable browser for macOS. This roadmap expresses direction, not deadlines or guarantees. Priorities may change with testing, platform constraints and community feedback.
+
+## Now — public source and Pre-Alpha readiness
+
+- [x] Implement and verify Find in Page, printing, PDF viewing, Glance & Float, and AppKit sidebar/favorites/spaces architecture in isolated QA suites (active-window QA still pending for final sign-off).
+- [x] Prepare curated history-free public source snapshot (`export-clean-source.sh`, offline `--without-ubol` reproducible build, GPL-3.0-clean 42-ruleset `--with-redistributable-ubol` option, verified provenance & license notices, and exclusion of legacy `ui/`, external `Resources/SiteIcons/`, private audit reports, and unverified patches).
+- [ ] Investigate and fix YouTube physical volume-slider drag lag and seek video-frame freeze, and complete active-window QA verification (`nav-suite`, `popup-guard`, `file-handling`, `hibernation`, and DNR cold/warm gate).
+- [ ] Separate binary distribution gate: Apple Developer ID signing, notarization, clean ARM64 DMG, and end-to-end Sparkle cryptographic update validation (plus upstream 51-ruleset filter-input closure if full stock uBOL were ever bundled instead of the 42-ruleset redistributable build).
+- [x] Establish baseline privacy, security, known limitations, and CI static-check workflows (`localization`, `sidebar-projection`, release compilation).
+
+## Next reliability and compatibility
+
+- Validate native Picture-in-Picture across supported playback routes.
+- Improve WebKit memory behavior, tab switching and long-session reliability.
+- Strengthen content blocking and extension compatibility.
+- Improve password autofill and supported migration routes.
+- Expand macOS, hardware and accessibility testing.
+- Refine update recovery and release reproducibility.
+
+## Later thoughtful productivity
+
+- Native PDF annotations and form tools, where supported.
+- Compact media controls in the sidebar.
+- Improve Space Cards layout, discoverability and snapshot efficiency.
+- More keyboard customization and accessibility refinements.
+- Explore Apple Passwords integration, subject to platform authorization.
+- Explore optional privacy-respecting synchronization and community customization.
+
+## Community direction
+
+When the repository opens, propose features through GitHub Discussions or Issues, and submit focused pull requests according to [CONTRIBUTING.md](CONTRIBUTING.md). Explain the problem, expected benefit, performance and privacy implications, and alternatives. Maintainers decide whether proposals fit [our philosophy](PHILOSOPHY.md).
+
+A new feature should earn its place. Stability, privacy, native behavior and user control come before feature count.
+
+See [known issues](KNOWN_ISSUES.md) for current limitations and [changelog](CHANGELOG.md) for release history.
