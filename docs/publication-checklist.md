@@ -1,6 +1,6 @@
 # Publication checklist
 
-Status: **NO-GO** until the maintainer approves the exact final candidate. Source publication and binary distribution are separate decisions.
+Current Pre-Alpha: the source and [ad-hoc Build 40 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) are public. This checklist describes approval for future source and signed binary releases.
 
 ## Source-only gate
 
@@ -14,6 +14,6 @@ Status: **NO-GO** until the maintainer approves the exact final candidate. Sourc
 
 ## Binary gate
 
-Before shipping a bundle, verify matching uBOL source and exact filter-list inputs and terms, Developer ID signing, hardened runtime, notarization, Gatekeeper and end-to-end Sparkle update/rollback. See [release readiness](release-readiness.md).
+Before shipping a notarized bundle with automatic updates, verify matching uBOL source and exact filter-list inputs and terms, Developer ID signing, hardened runtime, notarization, Gatekeeper and end-to-end Sparkle update/rollback. See [release readiness](release-readiness.md).
 
 Use the source export script with `--archive <new-output.tar>` for the publication artifact. The tar includes the verified manifest and portable file modes, with no filesystem ownership, extended attributes, resource forks or ACLs carried from staging. Upload the tar artifact after approval. A Finder copy of the working export directory may acquire local metadata.

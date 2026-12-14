@@ -4,7 +4,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 
 ## Release & distribution status (`0.1.0` public source vs binary DMG)
 
-The curated public source snapshot (`0.1.0`) is separated from packaged binary distribution (`NO-GO` for signed DMG/installer until Developer ID signing, notarization, and uBOL corresponding-source/filter-input gates close).
+The [experimental Apple silicon build 40 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) is available for manual installation. It is ad-hoc signed and not notarized. First launch through Gatekeeper has not yet been validated.
 
 | Area | Current evidence & open items |
 | --- | --- |
@@ -17,7 +17,7 @@ The curated public source snapshot (`0.1.0`) is separated from packaged binary d
 | Source provenance & uBOL GPL compliance | `Extensions/uBOL-Redistributable` provides a GPL-3.0-clean 42-ruleset uBOL build (`--with-redistributable-ubol`, excluding 9 license-incompatible or unverified regional lists; see [LICENSE_AUDIT.md](Extensions/uBOL-Redistributable/LICENSE_AUDIT.md)). The full 51-ruleset upstream Safari archive `2026.1127.1828` (`d5d316ca...`, `Extensions/uBOL-Stock/build-stock.sh`) lacks committed filter-input snapshots and is excluded from public redistribution; clean offline source exports (`--without-ubol`) omit compiled uBOL binaries. |
 | Curated export exclusions | The curated public source export (`Scripts/release/export-clean-source.sh`) excludes private security report `docs/security-prelaunch-audit.md`, legacy `ui/` (36 React/Arc blobs), third-party `Resources/SiteIcons/` (6 brand PNGs), and unused experimental `docs/webkit-dnr-initiator-port.patch`. Vertical's own 13 icon/logo assets (`Resources/AppIcon.icns`, `Resources/AppIcons/*`, `Resources/NewTabLogos/*`) are retained with `TRADEMARK.md`. |
 | Public Git history hygiene & destination | Full private development history stays private in `LuiiHer/vertical-webkit` (never rewrite or force-push). Curated history-free source snapshots target `LuiiHer/Vertical` (kept private until maintainer go-live authorization). |
-| Distribution (Apple DMG / Notarization) | Tracked separately from the public source snapshot gate: Apple Developer ID Application signing, hardened runtime verification, Apple notarization, clean ARM64 DMG, and end-to-end Sparkle cryptographic update testing remain pending. |
+| Distribution (Apple DMG / Notarization) | Build 40 has no Sparkle feed. Developer ID signing, hardened runtime verification, notarization, and end-to-end Sparkle updates remain pending for future releases. |
 
 ## Other limitations
 

@@ -1,5 +1,7 @@
 # Release readiness — engineering checklist
 
+> This checklist records Build 34 readiness. For the current ad-hoc Build 40 manual release and installation status, see [INSTALLATION.md](../INSTALLATION.md).
+
 Status (updated for Build 34 integration candidate on `release/b34-final-candidate`, merging `release/b33-final-prep` `22653e0` + `fix/b33-media-permission-lifecycle` `90d88c8`):
 
 1. **Integration Candidate Gate (`release/b34-final-candidate` — `0.1.0 build 34`):** integrates `MediaPermissionLifecycle` fix, `--qa-hibernation read` root-cause fix (`profile.isQA` onboarding/adblock consent gates), non-React `--qa-privacy-native`, and `homeUrl` extension-restore gating + post-worker focus re-delivery. Pending independent **Codex audit** on the exact final B34 SHA before promoting or installing over habitual B33.

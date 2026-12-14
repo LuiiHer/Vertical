@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="INSTALLATION.md#download">Download</a> · <a href="INSTALLATION.md#build-from-source">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
+  <a href="https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40">Download</a> · <a href="INSTALLATION.md#install-the-dmg">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
 </p>
 
 > **Pre-Alpha 0.1.0 build 40.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) or build from source. The DMG is ad-hoc signed and not notarized. Opening it through Gatekeeper has not yet been validated. See [installation](INSTALLATION.md#install-the-dmg) for checksum verification and the per-app Gatekeeper procedure. Automatic updates are unavailable.
