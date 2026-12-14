@@ -18,7 +18,7 @@
   <a href="INSTALLATION.md#download">Download</a> · <a href="INSTALLATION.md#build-from-source">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
 </p>
 
-> **Pre-Alpha source release (`0.1.0`).** Vertical is in active Pre-Alpha development. Public source code is provided to inspect and build locally when the repository opens; **there is no signed, notarized public DMG installer yet**. Keep backups of important data and review [known issues](KNOWN_ISSUES.md) and [installation](INSTALLATION.md) before testing.
+> **Pre-Alpha 0.1.0 build 40.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) or build from source. The DMG is ad-hoc signed and not notarized. Opening it through Gatekeeper has not yet been validated. See [installation](INSTALLATION.md#install-the-dmg) for checksum verification and the per-app Gatekeeper procedure. Automatic updates are unavailable.
 
 <p align="center">
   <img src="docs/images/clear-with-favicons-compact.png" alt="Vertical Clear with Favicons layout in isolated QA" width="760">
