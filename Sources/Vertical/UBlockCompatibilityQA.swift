@@ -1680,7 +1680,8 @@ final class OnboardingAndImportQA: NSObject, NSApplicationDelegate {
         ]
         let validData = try JSONSerialization.data(withJSONObject: validBackup)
         let summary = try VerticalExportService.parseAndValidateBackup(data: validData)
-        guard summary.favorites.count == 1 && summary.tabs.count == 1 else {
+        let safeFavorites = summary.favorites.compactMap { ($0["url"] as? String).flatMap(MigrationSanitizer.sanitizeURL) }
+        guard summary.favorites.count == 2, safeFavorites == ["https://apple.com"], summary.tabs.count == 1 else {
             throw NSError(domain: "OnboardingQA", code: 7, userInfo: [NSLocalizedDescriptionKey: "Backup validation failed"])
         }
         let invalidData = Data("{\"version\":99,\"application\":\"Other\"}".utf8)
