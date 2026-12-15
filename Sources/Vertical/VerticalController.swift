@@ -7525,7 +7525,25 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let updatesItem = appMenu.addItem(withTitle: tr("Buscar actualizaciones…"), action: #selector(checkForUpdatesAction), keyEquivalent: "")
         updatesItem.target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: tr("Salir de %@", String(describing: appName)), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let settingsItem = appMenu.addItem(withTitle: tr("Ajustes…"), action: #selector(settingsAction), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(.separator())
+        let servicesItem = NSMenuItem(title: tr("Servicios"), action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: tr("Servicios"))
+        servicesItem.submenu = servicesMenu
+        NSApp.servicesMenu = servicesMenu
+        appMenu.addItem(servicesItem)
+        appMenu.addItem(.separator())
+        let hideItem = appMenu.addItem(withTitle: tr("Ocultar %@", String(describing: appName)), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hideItem.target = NSApp
+        let hideOthersItem = appMenu.addItem(withTitle: tr("Ocultar otros"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        hideOthersItem.target = NSApp
+        let showAllItem = appMenu.addItem(withTitle: tr("Mostrar todo"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        showAllItem.target = NSApp
+        appMenu.addItem(.separator())
+        let quitItem = appMenu.addItem(withTitle: tr("Salir de %@", String(describing: appName)), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApp
         app.submenu = appMenu
         menu.addItem(app)
         let file = NSMenuItem(title: tr("Archivo"), action: nil, keyEquivalent: "")
@@ -7542,7 +7560,6 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let actions = NSMenu(title: tr("Navegación"))
         for (title, key, selector) in [
             (tr("Nueva ventana"), "n", #selector(newWindowAction)),
-            (tr("Ajustes"), ",", #selector(settingsAction)),
             (tr("Atrás"), "[", #selector(backAction)),
             (tr("Adelante"), "]", #selector(forwardAction))
         ] {

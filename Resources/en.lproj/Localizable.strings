@@ -1047,3 +1047,11 @@
 "¿Permitir que %@ use %@?" = "Allow %@ to use %@?";
 "Vertical recordará la opción «Preguntar» para este sitio." = "Vertical will remember the Ask setting for this site.";
 "Esta decisión se aplicará solo durante esta ventana privada." = "This decision applies only during this Private window.";
+"Ajustes…" = "Settings…";
+"Servicios" = "Services";
+"Ocultar %@" = "Hide %@";
+"Ocultar otros" = "Hide Others";
+"Mostrar todo" = "Show All";
+"Canal de actualizaciones" = "Update Channel";
+"HTTPS + EdDSA activo" = "HTTPS + EdDSA active";
+"Manual (Pre-Alpha)" = "Manual (Pre-Alpha)";
