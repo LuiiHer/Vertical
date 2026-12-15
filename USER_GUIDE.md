@@ -140,7 +140,7 @@ Because Vertical is **Pre-Alpha**:
 
 - **Backups:** Local browser state is stored under `~/Library/Application Support/Vertical WebKit` (or `VerticalQA` for `--isolated` QA builds). Export bookmarks via **File → Export Bookmarks…** and keep an alternative browser available for critical tasks.
 - **Open YouTube bug:** On YouTube, dragging the volume slider with a trackpad/mouse can leave the white thumb visually lagging until release, and seeking can temporarily freeze the video frame while audio from the prior position continues.
-- **Pre-Alpha DMG:** [Build 40](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build40) is available for manual installation on Apple silicon. It is ad-hoc signed and not notarized. The maintainer verified first launch on one Mac using the per-app Gatekeeper exception. See [INSTALLATION.md](INSTALLATION.md).
+- **Pre-Alpha DMG:** [Build 41](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build41) is available for manual installation on Apple silicon. It is ad-hoc signed and not notarized. The maintainer verified B40 on one Mac using the per-app Gatekeeper exception. First launch of B41 is unverified. See [INSTALLATION.md](INSTALLATION.md).
 - **Content blocking cold start:** On a cold profile, uBOL ruleset compilation can take ~15–21 seconds before first-request blocking is active.
 - **Full list:** See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
