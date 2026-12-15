@@ -13,6 +13,7 @@ Usage: create-dmg.sh [options]
   --icon <icns-path>        Volume icon (default: Resources/AppIcon.icns)
   --sign-identity <id>      Optional Developer ID Application identity to sign DMG
   --notary-profile <name>   Optional notarytool keychain profile to notarize & staple DMG
+  --read-me <rtf-path>      Include an RTF named Read Me.rtf at the volume root
   --no-finder              Skip Finder window customization for offscreen QA
   --dry-run                 Validate inputs and print planned steps without creating/modifying DMG
 EOF
@@ -29,6 +30,7 @@ sign_identity="${DEVELOPER_ID_APPLICATION:-}"
 notary_profile="${NOTARYTOOL_PROFILE:-}"
 dry_run=0
 use_finder=1
+read_me=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -38,6 +40,7 @@ while [ "$#" -gt 0 ]; do
         --icon) shift; icon_path="${1:-}" ;;
         --sign-identity) shift; sign_identity="${1:-}" ;;
         --notary-profile) shift; notary_profile="${1:-}" ;;
+        --read-me) shift; read_me="${1:?Missing RTF path}";;
         --no-finder) use_finder=0 ;;
         --dry-run) dry_run=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -48,6 +51,11 @@ done
 
 [ -d "$app_path" ] || { echo "Error: .app bundle not found at $app_path" >&2; exit 1; }
 [ -f "$icon_path" ] || { echo "Error: official icon not found at $icon_path" >&2; exit 1; }
+
+if [ -n "$read_me" ] && { [ ! -f "$read_me" ] || [[ "$read_me" != *.rtf ]]; }; then
+    printf 'Error: --read-me requires an existing RTF file.\n' >&2
+    exit 1
+fi
 
 short_ver=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app_path/Contents/Info.plist" 2>/dev/null || echo "0.1.0")
 build_num=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app_path/Contents/Info.plist" 2>/dev/null || echo "1")
@@ -77,6 +85,7 @@ fi
 
 if [ "$dry_run" -eq 1 ]; then
     echo "[DRY-RUN] Create minimalist DMG from $app_path -> $output_dmg (volume='$volume_name', icon='$icon_path', symlink='/Applications')"
+    [ -z "$read_me" ] || echo "[DRY-RUN] Include Read Me.rtf from $read_me"
     [ -n "$sign_identity" ] && echo "[DRY-RUN] codesign --force --timestamp --sign '$sign_identity' '$output_dmg'"
     [ -n "$notary_profile" ] && echo "[DRY-RUN] xcrun notarytool submit '$output_dmg' --keychain-profile '$notary_profile' --wait && xcrun stapler staple '$output_dmg'"
     exit 0
@@ -98,6 +107,9 @@ trap cleanup EXIT
 app_bundle_name="$(basename "$app_path")"
 ditto "$app_path" "$stage_dir/$app_bundle_name"
 ln -s /Applications "$stage_dir/Applications"
+if [ -n "$read_me" ]; then
+    install -m 644 "$read_me" "$stage_dir/Read Me.rtf"
+fi
 cp "$icon_path" "$stage_dir/.VolumeIcon.icns"
 
 # Estimate required size with generous 80 MB headroom for APFS/HFS+ metadata.
