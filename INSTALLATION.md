@@ -2,17 +2,13 @@
 
 ## Release status (Pre-Alpha `0.1.0`)
 
-Vertical is in **Pre-Alpha** development. The source is public and [build 45 is available as an Apple silicon DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) for manual installation. The DMG is ad-hoc signed and not notarized.
-
-> Do not use Pre-Alpha builds for critical workflows without keeping regular backups and an alternative browser.
+[Build 45 for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) is the current public Pre-Alpha download. It is ad hoc signed and not notarized, so macOS may block it. Build 46 has been signed with Developer ID and notarized as a local candidate. It is not available to download.
 
 ## Install the DMG
 
-The maintainer opened the public B40 download on one Mac after an initial Gatekeeper block, using the per-app exception in System Settings. B45 first launch from the public download is unverified.
-
-1. In Safari, open the [build 45 release](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) and select **Vertical-0.1.0-build45-arm64.dmg** under **Assets**. GitHub sign-in is not required. The release includes `SHA256SUMS` for optional integrity verification.
-2. Mount the DMG and open **Read Me.rtf** for the installation and Gatekeeper steps. Copy **Vertical** to **Applications**, and open that copy from Finder.
-3. If macOS warns that it cannot verify the developer, confirm that the file came from the official release. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway**, if offered. This creates an exception for that copy of Vertical. Leave Gatekeeper enabled. Stop if macOS reports damage or malware, or if the exception is unavailable. [Apple’s official instructions](https://support.apple.com/en-us/102445).
+1. Open the [current release](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) and download the Apple silicon DMG from **Assets**. The release includes `SHA256SUMS` to verify the download.
+2. Open the disk image, drag **Vertical** to **Applications**, and open that copy from Finder.
+3. macOS may ask you to confirm the first opening of an app downloaded from the internet, including a notarized app. If macOS blocks Vertical or reports damage or malware, stop and check the download source. Keep Gatekeeper enabled and follow any policies set by your organization. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
 
 ### System requirements
 
@@ -25,7 +21,7 @@ The maintainer opened the public B40 download on one Mac after an initial Gateke
 
 ## Updates (Sparkle)
 
-Install Build 45 manually from the DMG if you are on Build 41 or a Build 42 without an update feed. Public Build 43 and later use [Sparkle](https://sparkle-project.org/) 2.9.6 for public updates. Use **Vertical → Check for Updates…**. Apple Development-signed local builds should use a separate channel with compatible signatures or continue updating manually.
+On public builds with an update feed, use **Vertical → Check for Updates…**. [Sparkle](https://sparkle-project.org/) checks the HTTPS feed and verifies the signatures on the feed and update archive. Automatic checks are off by default. The public feed currently offers B45. Builds without a configured feed require manual installation. Apple Development-signed local builds should stay on a compatible signing channel or be updated manually.
 
 ## Build from source
 

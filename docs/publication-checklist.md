@@ -1,6 +1,6 @@
 # Publication checklist
 
-Current Pre-Alpha: the source and [ad-hoc Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build41) are public. This checklist describes approval for future source and signed binary releases.
+Current Pre-Alpha: the source and [ad hoc Build 45 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) are public. B46 is a local notarized candidate. This checklist applies to future releases.
 
 ## Source-only gate
 

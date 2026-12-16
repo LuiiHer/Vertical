@@ -6,7 +6,7 @@ Security and privacy are fundamental to Vertical.
 
 Vertical is currently in Pre-Alpha development. Security fixes primarily target the latest supported development release.
 
-Older experimental builds may not receive security updates.
+Older experimental builds may not receive security updates. See the [installation guide](INSTALLATION.md) for the current public release, its signing status, and download verification.
 
 ## Reporting a vulnerability
 

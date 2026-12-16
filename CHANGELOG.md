@@ -2,11 +2,11 @@
 
 Notable changes are recorded here. Development candidates are not public releases.
 
-## [Unreleased] — Pre-Alpha 0.1.0 (B40 candidate)
+## Historical notes — Pre-Alpha 0.1.0 (B40)
 
 ### Integrated & Fixed
 - **Onboarding:** Improve backdrop legibility, apply the search engine when setup completes, show macOS default-browser feedback, and preserve baseline protection when setup is skipped during bundled extension installation.
-- **Distribution tooling:** Support a dedicated Sparkle Keychain account, require Developer ID Application for distribution signing, and package the final Sparkle archive after stapling. The production feed remains unconfigured.
+- **Distribution tooling:** Support a dedicated Sparkle Keychain account, require Developer ID Application for distribution signing, and package the final Sparkle archive after stapling.
 - **Browsing history:** Record committed visits before loading finishes and capture same-document navigation. Save pending visits on clean exit, exclude private browsing, and avoid counting cold session restores as new visits.
 - **Spaces and hibernation:** Store edited appearance schedules per Space, refresh the sidebar on Space switches, and scope hibernate and wake actions to their originating window, Space, and tab.
 - **First-run protection:** The onboarding describes the bundled protection accurately, exposes uBlock Origin Lite controls only when the bundle includes it, and records baseline-only consent through the same permission update as other choices.
@@ -50,7 +50,7 @@ Notable changes are recorded here. Development candidates are not public release
 - **B35 `0.1.0(35)` (`release/b35-candidate`):** full `17/17` manual checklist, visible active-window checks (focus replay switching, popup close/reopen, ordered-out/minimized drag & live Finder drops, hardware Meet cam/mic, Bitwarden Touch ID), and independent final audit remain required before replacing personal B33.
 
 ### Distribution status (`NO-GO` public / DMG)
-No public release, repository visibility change, or installer has been published. Proposed exclusions (`docs/security-prelaunch-audit.md`, `ui/`, `Resources/SiteIcons/`, `docs/webkit-dnr-initiator-port.patch`), public repository URL decision, uBOL `2026.1127.1828` corresponding-source/filter-input closure, Developer ID/notarization, and final Codex review remain gated.
+At the time of this audit, the repository and installer were not public. Proposed exclusions (`docs/security-prelaunch-audit.md`, `ui/`, `Resources/SiteIcons/`, `docs/webkit-dnr-initiator-port.patch`), public repository URL decision, uBOL `2026.1127.1828` corresponding-source/filter-input closure, Developer ID/notarization, and final Codex review remain gated.
 
 ## Versioning
 
