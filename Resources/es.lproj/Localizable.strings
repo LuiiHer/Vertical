@@ -1047,3 +1047,11 @@
 "¿Permitir que %@ use %@?" = "¿Permitir que %@ use %@?";
 "Vertical recordará la opción «Preguntar» para este sitio." = "Vertical recordará la opción «Preguntar» para este sitio.";
 "Esta decisión se aplicará solo durante esta ventana privada." = "Esta decisión se aplicará solo durante esta ventana privada.";
+"Ajustes…" = "Ajustes…";
+"Servicios" = "Servicios";
+"Ocultar %@" = "Ocultar %@";
+"Ocultar otros" = "Ocultar otros";
+"Mostrar todo" = "Mostrar todo";
+"Canal de actualizaciones" = "Canal de actualizaciones";
+"HTTPS + EdDSA activo" = "HTTPS + EdDSA activo";
+"Manual (Pre-Alpha)" = "Manual (Pre-Alpha)";
