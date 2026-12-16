@@ -1021,6 +1021,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let host = PageHostView()
         host.wantsLayer = true
         host.layer?.masksToBounds = true
+        host.layer?.cornerCurve = .continuous
         host.onDropURL = { [weak self] url in
             guard let self, self.isPeekEnabled else { return }
             self.showPeek(url)
@@ -1377,7 +1378,20 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 return event
             }
             switch event.type {
-            case .mouseMoved, .mouseEntered, .mouseExited, .leftMouseDragged, .leftMouseUp:
+            case .leftMouseDragged:
+                // Dragging inside the page (e.g., player scrub/volume sliders) cannot trigger hover activation.
+                if self.qaHoverPoint == nil && self.hoverTimer == nil && self.hoverDeadline == nil {
+                    break
+                }
+                if (self.isBrowserWindowVisible && self.window.isKeyWindow) || self.qaHoverPoint != nil || (self.hover && self.browserState.sidebarRenaming) {
+                    self.sampleHover()
+                } else if self.hover || self.browserState.clearToolbarVisible {
+                    self.resetHover()
+                }
+            case .mouseMoved, .mouseEntered, .mouseExited, .leftMouseUp:
+                if self.qaHoverPoint == nil && !self.hover && !self.chromeLayout.isClear && !self.hoverEnabled && !self.browserState.clearToolbarVisible {
+                    break
+                }
                 if (self.isBrowserWindowVisible && self.window.isKeyWindow) || self.qaHoverPoint != nil || (self.hover && self.browserState.sidebarRenaming) {
                     self.sampleHover()
                 } else if self.hover || self.browserState.clearToolbarVisible {
@@ -2898,8 +2912,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let previous = browserState.tabs[index]
         let next = tabPresentation(tab)
         if previous != next { browserState.tabs[index] = next }
+        let shortcutStateChanged = previous.badge != next.badge
+            || (next.badge != nil && previous.url != next.url)
+            || previous.hasAudioPlaying != next.hasAudioPlaying
+            || previous.isMuted != next.isMuted
+            || previous.isDiscarded != next.isDiscarded
         if next.spaceId == spaceID,
-           previous.badge != next.badge || (next.badge != nil && previous.url != next.url),
+           shortcutStateChanged,
            let favorites = config["favorites"] as? [JSON], !favorites.isEmpty {
             let updated = shortcuts(favorites)
             if browserState.favorites != updated { browserState.favorites = updated }
@@ -3293,14 +3312,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                       !self.hasInProgressDownload, self.tabs.contains(where: { $0 === tab }),
                       self.canHibernate(tab, web: web, now: currentTime),
                       let url = web.url, let state = web.interactionState else { return }
-                tab.data["url"] = url.absoluteString
-                if let title = web.title, !title.isEmpty { tab.data["title"] = title }
-                tab.hibernatedState = state
-                tab.loaded = false
-                tab.clearBadgeSignals()
-                tab.clearObservations()
-                self.discardExternalWebView(web)
-                tab.web = nil
+                self.finishTabHibernation(tab, web: web, state: state, urlString: url.absoluteString)
+                self.updateNavigationPresentation(for: tab)
                 self.changed()
             }
         }
@@ -3587,6 +3600,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func discardExternalWebView(_ web: WKWebView) {
         invalidateMediaRequests(for: web)
+        lastWebInteraction.removeValue(forKey: ObjectIdentifier(web))
         mediaDocuments.removeObject(forKey: web)
         popupSpaces.removeObject(forKey: web)
         #if VERTICAL_ISOLATED_BUILD
@@ -5173,6 +5187,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if !hover && !chromeLayout.isClear && !hoverEnabled {
             return
         }
+        if qaHoverPoint == nil && NSEvent.pressedMouseButtons != 0 {
+            hoverDeadline = nil
+            hoverTimer?.invalidate()
+            hoverTimer = nil
+            return
+        }
         var realPoint: NSPoint?
         if chromeLayout.isClear, chromeLayout != .clearFavicons, let root, window.isKeyWindow {
             let point = root.convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -5535,7 +5555,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let audible = playing && (tab.data["isMuted"] as? Bool) != true
         guard audible != (tab.data["hasAudioPlaying"] as? Bool ?? false) else { return }
         tab.data["hasAudioPlaying"] = audible
-        syncBrowserState()
+        updateNavigationPresentation(for: tab)
     }
 
     private func applyTabMute(_ muted: Bool, to web: WKWebView) {
@@ -8383,15 +8403,15 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
-    private func performManualHibernate(_ tab: Tab, web: WKWebView) {
-        guard tab.windowController === self, tab.web === web,
-              tab.hibernatedState == nil,
-              !tab.isColdRestored,
-              let state = web.interactionState else { return }
-        let wasActive = tab.id == activeID
-        let targetSpace = (tab.data["spaceId"] as? String) ?? spaceID
-        tab.data["url"] = web.url?.absoluteString ?? tab.data["url"]
+    private func finishTabHibernation(_ tab: Tab, web: WKWebView, state: Any, urlString: String?) {
+        if let urlString { tab.data["url"] = urlString }
         if let title = web.title, !title.isEmpty { tab.data["title"] = title }
+        if !privateBrowsing, tab.localPDF == nil {
+            if #available(macOS 15.4, *) {
+                (web.configuration.webExtensionController ?? extensionControllerIfLoaded(forTab: tab))?
+                    .didCloseTab(tab, windowIsClosing: false)
+            }
+        }
         tab.hibernatedState = state
         tab.isColdRestored = false
         tab.loaded = false
@@ -8400,6 +8420,16 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         tab.clearObservations()
         tab.web = nil
         discardExternalWebView(web)
+    }
+
+    private func performManualHibernate(_ tab: Tab, web: WKWebView) {
+        guard tab.windowController === self, tab.web === web,
+              tab.hibernatedState == nil,
+              !tab.isColdRestored,
+              let state = web.interactionState else { return }
+        let wasActive = tab.id == activeID
+        let targetSpace = (tab.data["spaceId"] as? String) ?? spaceID
+        finishTabHibernation(tab, web: web, state: state, urlString: web.url?.absoluteString)
         if let split, [split["leftTabId"] as? String, split["rightTabId"] as? String].contains(tab.id) {
             self.split = nil
         }

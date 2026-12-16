@@ -359,12 +359,16 @@ struct NativeShellView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ChromeBackdropView(state: state, palette: palette)
-                .mask {
-                    RailTintMask(width: (!isClearFloating && railUsesOwnBackdrop) ? hoverRailWidth : 0,
-                                 headerHeight: headerHeight + backdropInset, leading: pinLeading)
-                        .animation(railAnimation, value: hoverRailWidth)
-                }
+            if !isClearFloating && railUsesOwnBackdrop {
+                ChromeBackdropView(state: state, palette: palette)
+                    .mask {
+                        RailTintMask(width: hoverRailWidth,
+                                     headerHeight: headerHeight + backdropInset, leading: pinLeading)
+                            .animation(railAnimation, value: hoverRailWidth)
+                    }
+            } else {
+                ChromeBackdropView(state: state, palette: palette)
+            }
         }
         .background {
             if state.usesNewTabBackdrop && state.privateBrowsing {
@@ -712,57 +716,73 @@ struct NativeShellView: View {
     private func canvas(favoritesExpandedWidth: CGFloat) -> some View {
         let effectiveRadius: CGFloat = state.isFullscreen ? 0 : state.frameRadius
         let inset = pageInset
+        let hasCanvasOverlay = showsNewTab || state.isSettingsOpen || (state.activeTabURL == "vertical://cards" && !state.isSplit)
         return ZStack {
+            // PageHostView already clips web layers via CALayer (cornerRadius/cornerCurve/masksToBounds),
+            // avoiding an extra SwiftUI CAShapeLayer mask pass over live WKWebView backing stores.
             PageHostRepresentable(pageHost: pageHost)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(showsNewTab ? 0 : 1)
                 .accessibilityHidden(showsNewTab || state.isSettingsOpen || state.activeTabURL == "vertical://cards")
 
-            if showsNewTab {
-                let tabID = state.activeTabId
-                NewTabView(state: state, palette: palette, onSubmit: onSubmitURL,
-                           onEditShortcut: onEditShortcut, onRemoveShortcut: onRemoveShortcut,
-                           onSetColor: onSetColor, onSetPreference: onSetPreference,
-                           onDropLocalPDFs: { urls in state.onDropLocalPDFs?(urls) },
-                           consumeEntrance: { enteredNewTabs.insert(tabID).inserted }) { entrance in
-                    CommandBarView(state: state, onSelectCommand: onSelectCommand,
-                                   otherWindows: commandWindows, onClose: onCloseCommandBar,
-                                   inNewTab: true, newTabEntrance: entrance)
-                }
-                .id(tabID)
-            }
+            if hasCanvasOverlay {
+                ZStack {
+                    if showsNewTab {
+                        let tabID = state.activeTabId
+                        NewTabView(state: state, palette: palette, onSubmit: onSubmitURL,
+                                   onEditShortcut: onEditShortcut, onRemoveShortcut: onRemoveShortcut,
+                                   onSetColor: onSetColor, onSetPreference: onSetPreference,
+                                   onDropLocalPDFs: { urls in state.onDropLocalPDFs?(urls) },
+                                   consumeEntrance: { enteredNewTabs.insert(tabID).inserted }) { entrance in
+                            CommandBarView(state: state, onSelectCommand: onSelectCommand,
+                                           otherWindows: commandWindows, onClose: onCloseCommandBar,
+                                           inNewTab: true, newTabEntrance: entrance)
+                        }
+                        .id(tabID)
+                    }
 
-            if state.isSettingsOpen {
-                SettingsView(state: state, palette: palette, favoritesExpandedWidth: favoritesExpandedWidth, onClose: onCloseSettings, onSetColor: onSetColor,
-                             onSelectSection: onSelectSettingsSection,
-                             onSetPreference: onSetPreference, onSelectSpace: onSelectSettingsSpace, onCreateSpace: onCreateSpace,
-                             onImportExtension: onImportExtension,
-                             onInstallFromWebStore: onInstallFromWebStore,
-                             onToggleExtension: onToggleExtension,
-                             onAdaptExtension: onAdaptExtension,
-                             onBitwardenTrial: onBitwardenTrial,
-                             onRemoveExtension: onRemoveExtension,
-                             onShowDownloads: onToggleDownloads)
-            }
-            if state.activeTabURL == "vertical://cards" && !state.isSettingsOpen && !state.isSplit {
-                LiveCardsView(
-                    state: state,
-                    palette: palette,
-                    onAddURL: onAddCardURL,
-                    onAddCurrentPage: onAddCurrentCard,
-                    onOpenCard: onOpenCard,
-                    onRefreshCard: onRefreshCard,
-                    onRefreshAll: onRefreshAllCards,
-                    onToggleAutoRefresh: onToggleCardAutoRefresh,
-                    onMoveCard: onMoveCard,
-                    onRemoveCard: onRemoveCard,
-                    onClose: onCloseCards
-                )
+                    if state.isSettingsOpen {
+                        SettingsView(state: state, palette: palette, favoritesExpandedWidth: favoritesExpandedWidth, onClose: onCloseSettings, onSetColor: onSetColor,
+                                     onSelectSection: onSelectSettingsSection,
+                                     onSetPreference: onSetPreference, onSelectSpace: onSelectSettingsSpace, onCreateSpace: onCreateSpace,
+                                     onImportExtension: onImportExtension,
+                                     onInstallFromWebStore: onInstallFromWebStore,
+                                     onToggleExtension: onToggleExtension,
+                                     onAdaptExtension: onAdaptExtension,
+                                     onBitwardenTrial: onBitwardenTrial,
+                                     onRemoveExtension: onRemoveExtension,
+                                     onShowDownloads: onToggleDownloads)
+                    }
+                    if state.activeTabURL == "vertical://cards" && !state.isSettingsOpen && !state.isSplit {
+                        LiveCardsView(
+                            state: state,
+                            palette: palette,
+                            onAddURL: onAddCardURL,
+                            onAddCurrentPage: onAddCurrentCard,
+                            onOpenCard: onOpenCard,
+                            onRefreshCard: onRefreshCard,
+                            onRefreshAll: onRefreshAllCards,
+                            onToggleAutoRefresh: onToggleCardAutoRefresh,
+                            onMoveCard: onMoveCard,
+                            onRemoveCard: onRemoveCard,
+                            onClose: onCloseCards
+                        )
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(state.usesNewTabBackdrop ? Color.clear : palette.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous))
+        .background {
+            if !state.usesNewTabBackdrop {
+                if effectiveRadius > 0 {
+                    RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                        .fill(palette.canvas)
+                } else {
+                    palette.canvas
+                }
+            }
+        }
         .padding(EdgeInsets(top: pageTopInset, leading: inset, bottom: inset, trailing: inset))
     }
 

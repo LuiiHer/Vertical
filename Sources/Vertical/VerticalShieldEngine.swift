@@ -173,9 +173,36 @@ enum VerticalShieldEngine {
 
           // 3. Fallback: if an inline ad still enters `.ad-showing` state, fast-forward/skip ONLY while ad is active.
           var sweepTimer = null;
+          var bodyScanTimer = null;
+          var bodyDeadlineTimer = null;
           var observedPlayer = null;
           var playerObs = null;
           var bodyObs = null;
+
+          function clearSweepTimer() {
+            if (sweepTimer !== null) {
+              clearTimeout(sweepTimer);
+              sweepTimer = null;
+            }
+          }
+
+          function stopBodyDiscovery() {
+            if (bodyScanTimer !== null) {
+              clearTimeout(bodyScanTimer);
+              bodyScanTimer = null;
+            }
+            if (bodyDeadlineTimer !== null) {
+              clearTimeout(bodyDeadlineTimer);
+              bodyDeadlineTimer = null;
+            }
+            if (bodyObs) {
+              bodyObs.disconnect();
+            }
+          }
+
+          function isAdState(player) {
+            return !!(player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting")));
+          }
 
           function sweepPlayerAd() {
             sweepTimer = null;
@@ -185,7 +212,7 @@ enum VerticalShieldEngine {
             if (player !== observedPlayer) {
               attachPlayerObserver(player);
             }
-            if (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting")) {
+            if (isAdState(player)) {
               var video = player.querySelector("video");
               if (video) {
                 video.muted = true;
@@ -205,33 +232,55 @@ enum VerticalShieldEngine {
             sweepTimer = setTimeout(sweepPlayerAd, 120);
           }
 
+          function onPlayerClassMutation() {
+            if (!window.__verticalShieldActive || !isAdState(observedPlayer)) {
+              clearSweepTimer();
+              return;
+            }
+            scheduleSweep();
+          }
+
           function attachPlayerObserver(player) {
             if (playerObs) { playerObs.disconnect(); }
             observedPlayer = player;
-            playerObs = new MutationObserver(scheduleSweep);
+            playerObs = new MutationObserver(onPlayerClassMutation);
             playerObs.observe(player, { attributes: true, attributeFilter: ["class"] });
-            if (bodyObs) { bodyObs.disconnect(); }
+            stopBodyDiscovery();
+          }
+
+          function scanForPlayer() {
+            bodyScanTimer = null;
+            if (!window.__verticalShieldActive || document.hidden || !document.body) return;
+            var found = document.querySelector(".html5-video-player");
+            if (found) {
+              attachPlayerObserver(found);
+              if (isAdState(found)) { scheduleSweep(); }
+            }
           }
 
           if (typeof MutationObserver === "function") {
             var startObserver = function () {
-              if (!document.body) return;
+              stopBodyDiscovery();
+              if (!window.__verticalShieldActive || document.hidden || !document.body) return;
+              if (observedPlayer && observedPlayer.isConnected) {
+                if (isAdState(observedPlayer)) { sweepPlayerAd(); }
+                return;
+              }
               var player = document.querySelector(".html5-video-player");
               if (player) {
                 attachPlayerObserver(player);
-                sweepPlayerAd();
+                if (isAdState(player)) { sweepPlayerAd(); }
                 return;
               }
               if (!bodyObs) {
                 bodyObs = new MutationObserver(function () {
-                  var found = document.querySelector(".html5-video-player");
-                  if (found) {
-                    attachPlayerObserver(found);
-                    scheduleSweep();
-                  }
+                  if (bodyScanTimer !== null || document.hidden) return;
+                  bodyScanTimer = setTimeout(scanForPlayer, 150);
                 });
               }
               bodyObs.observe(document.body, { childList: true, subtree: true });
+              // Avoid leaving a subtree observer attached indefinitely on non-player feeds (Home, Search, Subscriptions).
+              bodyDeadlineTimer = setTimeout(stopBodyDiscovery, 4000);
             };
             if (document.readyState === "loading") {
               document.addEventListener("DOMContentLoaded", startObserver, { once: true });
@@ -239,6 +288,14 @@ enum VerticalShieldEngine {
               startObserver();
             }
             document.addEventListener("yt-navigate-finish", startObserver, { passive: true });
+            document.addEventListener("visibilitychange", function () {
+              if (document.hidden) {
+                clearSweepTimer();
+                stopBodyDiscovery();
+              } else if (!observedPlayer || !observedPlayer.isConnected) {
+                startObserver();
+              }
+            }, { passive: true });
           }
         })();
         """
