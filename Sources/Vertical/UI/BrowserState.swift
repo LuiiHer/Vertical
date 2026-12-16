@@ -628,6 +628,7 @@ public final class BrowserState {
 
     // Command Bar & History & Live Cards
     public var historyItems: [HistoryItem] = []
+    var searchCommandHistory: ((String) async -> [HistoryRecord])?
     public var canReopenClosedTab: Bool = false
     public var liveCards: [LiveCardModel] = []
     public private(set) var liveCardSnapshots: [String: NSImage] = [:]

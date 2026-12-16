@@ -14,8 +14,13 @@ struct CommandBarView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var showInitialResults = false
     @State private var query: String = ""
+    @State private var historyMatches: (input: String, items: [HistoryRecord])?
     @State private var keyboardSelection: CommandItem?
     @FocusState private var isFieldFocused: Bool
+
+    private var historyQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     init(
         state: BrowserState,
@@ -190,20 +195,29 @@ struct CommandBarView: View {
             ))
         }
 
-        // BrowserState publishes at most 60 recent History entries.
         if !state.privateBrowsing {
-            for entry in state.historyItems {
-                guard CommandDestination.webURL(entry.url) != nil,
-                      seenURLs.insert(CommandDestination.urlKey(entry.url)).inserted else { continue }
-                items.append(CommandItem(
-                    id: "hist-\(entry.id.hashValue)",
-                    title: CommandDestination.displayTitle(entry.title, url: entry.url),
-                    subtitle: CommandDestination.displayURL(entry.url),
-                    icon: "clock",
-                    category: tr("Historial"),
-                    destination: .history(url: entry.url)
-                ))
+            if historyQuery.isEmpty {
+                for entry in state.historyItems {
+                    appendHistory(id: String(entry.id.hashValue), url: entry.url, title: entry.title)
+                }
+            } else if historyMatches?.input == historyQuery, let matches = historyMatches {
+                for entry in matches.items {
+                    appendHistory(id: String(entry.id), url: entry.url, title: entry.title)
+                }
             }
+        }
+
+        func appendHistory(id: String, url: String, title: String) {
+            guard CommandDestination.webURL(url) != nil,
+                  seenURLs.insert(CommandDestination.urlKey(url)).inserted else { return }
+            items.append(CommandItem(
+                id: "hist-\(id)",
+                title: CommandDestination.displayTitle(title, url: url),
+                subtitle: CommandDestination.displayURL(url),
+                icon: "clock",
+                category: tr("Historial"),
+                destination: .history(url: url)
+            ))
         }
 
         return items
@@ -218,29 +232,28 @@ struct CommandBarView: View {
         let tokens = trimmed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         let typedURL = CommandDestination.typedWebURL(trimmed)
         let typed = inputItem(trimmed)
-        let scored: [(CommandItem, Int)] = candidates.compactMap { item in
-            if let rank = urlMatch(item, input: trimmed, typedURL: typedURL) { return (item, rank) }
+        let scored: [(CommandItem, Int, Int)] = candidates.enumerated().compactMap { index, item in
+            if let rank = urlMatch(item, input: trimmed, typedURL: typedURL) { return (item, rank, index) }
+            if case .history = item.destination { return (item, 95, index) }
             guard let score = matchScore(tokens: tokens, item: item) else { return nil }
-            return (item, score)
+            return (item, score, index)
         }
-        let withInput = scored.contains { $0.1 == Int.max } ? scored
-            : scored + [(typed, typedURL == nil ? 0 : Int.max - 2)]
-        return withInput
+        let ranked = (scored + [(typed, typedURL == nil ? 0 : Int.max - 2, candidates.count)])
             .sorted { lhs, rhs in
                 if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
-                if lhs.1 >= Int.max - 2 { return false }  // Preserve tab and source priority.
-                return lhs.0.title.count < rhs.0.title.count
+                return lhs.2 < rhs.2
             }
-            .prefix(14)
+            .prefix(13)
             .map(\.0)
+        return ranked.contains { $0.id == typed.id } ? ranked : ranked + [typed]
     }
 
     private func urlMatch(_ item: CommandItem, input: String, typedURL: URLComponents?) -> Int? {
         guard let typedURL, let typed = typedURL.string, let raw = item.destination.url else { return nil }
-        if CommandDestination.urlKey(typed) == CommandDestination.urlKey(raw) { return Int.max }
         // An abbreviated domain can activate an existing page. Replaying a History URL
         // (especially a redirect or auth URL) requires explicitly selecting its row.
         if case .history = item.destination { return nil }
+        if CommandDestination.urlKey(typed) == CommandDestination.urlKey(raw) { return Int.max }
         guard !input.contains("://"), typedURL.query == nil, typedURL.fragment == nil,
               typedURL.path.isEmpty || typedURL.path == "/",
               let candidate = CommandDestination.webURL(raw), candidate.port == typedURL.port,
@@ -271,9 +284,9 @@ struct CommandBarView: View {
             } else if category.contains(token) {
                 total += 35
             } else if isSubsequence(token, in: title) {
-                total += 25
+                total += 5
             } else if isSubsequence(token, in: subtitle) {
-                total += 15
+                total += 3
             } else {
                 return nil
             }
@@ -305,6 +318,15 @@ struct CommandBarView: View {
             )
             .modifier(NewTabGlassArrival(entrance: newTabEntrance))
             .padding(.horizontal, inNewTab ? 0 : 24)
+        }
+        .task(id: historyQuery) { [input = historyQuery] in
+            historyMatches = nil
+            guard !state.privateBrowsing, !input.isEmpty, let search = state.searchCommandHistory else { return }
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            guard !Task.isCancelled else { return }
+            let items = await search(input)
+            guard !Task.isCancelled, input == historyQuery, !state.privateBrowsing else { return }
+            historyMatches = (input, items)
         }
     }
 
@@ -499,7 +521,7 @@ struct CommandBarView: View {
 
     private func submit(_ results: [CommandItem], forceNewTab: Bool) {
         let input = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let selected = results.first { $0.id == keyboardSelection?.id } ?? keyboardSelection
+        let selected = results.first { $0.id == keyboardSelection?.id }
         let typed = CommandDestination.typedWebURL(input)
         let exact = results.first { item in
             if urlMatch(item, input: input, typedURL: typed) != nil { return true }

@@ -941,6 +941,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             config["sitePermissions"] = stored
         }
+        historyStore?.migrateLegacyHistory(history)
         let autoClear = config["autoClearHistory"] as? String ?? "never"
         if !privateBrowsing && (autoClear == "7d" || autoClear == "30d") {
             let days = autoClear == "7d" ? 7.0 : 30.0
@@ -4130,6 +4131,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             browserState.onClearWebsiteData = { [weak self] kind, host in
                 self?.clearData(kind: kind, since: .distantPast, host: host) { changed in
                     if changed { self?.refreshWebsiteDataRecords() }
+                }
+            }
+            if !privateBrowsing {
+                browserState.searchCommandHistory = { [weak self] input in
+                    guard let self, !self.privateBrowsing, let store = self.historyStore else { return [] }
+                    return await withCheckedContinuation { continuation in
+                        store.searchCommandHistory(input) { continuation.resume(returning: $0) }
+                    }
                 }
             }
             browserState.onOpenHistoryWindow = { [weak self] in self?.openHistoryAction() }
@@ -23898,7 +23907,6 @@ extension VerticalController {
             historyStore = HistoryStore(directory: profile.root)
         }
         guard let store = historyStore else { return }
-        store.seedIfEmpty(from: history)
         if let existing = historyWindow {
             existing.makeKeyAndOrderFront(nil)
             return
