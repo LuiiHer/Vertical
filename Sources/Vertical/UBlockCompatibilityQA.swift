@@ -758,9 +758,12 @@ final class StockUBOLSearchQA: NSObject, NSApplicationDelegate, WKNavigationDele
     }
 
     private func run() async throws {
-        let stockSrc = URL(fileURLWithPath: "/tmp/ubol-stock-unmodified")
+        let defaultStock = FileManager.default.temporaryDirectory.appendingPathComponent("ubol-stock-unmodified", isDirectory: true)
+        let stockSrc = ProcessInfo.processInfo.environment["VERTICAL_UBOL_STOCK_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultStock
+        try QAIsolationGuard.rejectProductionOrLibraryPath(stockSrc)
+        try QAIsolationGuard.rejectSymlink(at: stockSrc)
         guard FileManager.default.fileExists(atPath: stockSrc.appendingPathComponent("manifest.json").path) else {
-            throw NSError(domain: "StockUBOLSearchQA", code: 2, userInfo: [NSLocalizedDescriptionKey: "Missing /tmp/ubol-stock-unmodified"])
+            throw NSError(domain: "StockUBOLSearchQA", code: 2, userInfo: [NSLocalizedDescriptionKey: "Missing ubol-stock-unmodified fixture"])
         }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("stock-ubol-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -1163,8 +1166,11 @@ final class MemAuditQA: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             log("\(label)_after_unload")
         }
 
-        let stockDir = URL(fileURLWithPath: "/tmp/ubol-stock-unmodified")
-        if FileManager.default.fileExists(atPath: stockDir.appendingPathComponent("manifest.json").path) {
+        let defaultStock = FileManager.default.temporaryDirectory.appendingPathComponent("ubol-stock-unmodified", isDirectory: true)
+        let stockDir = ProcessInfo.processInfo.environment["VERTICAL_UBOL_STOCK_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultStock
+        if (try? QAIsolationGuard.rejectProductionOrLibraryPath(stockDir)) != nil,
+           (try? QAIsolationGuard.rejectSymlink(at: stockDir)) != nil,
+           FileManager.default.fileExists(atPath: stockDir.appendingPathComponent("manifest.json").path) {
             try await measureExt(label: "stock_ubol", dir: stockDir, adapt: true)
         }
         if let forkDir = Bundle.main.url(forResource: "ubol-vertical-fork", withExtension: nil, subdirectory: "BundledExtensions") {
@@ -1400,7 +1406,7 @@ final class FirstRunUBOLQA: NSObject, NSApplicationDelegate, WKNavigationDelegat
         print("[FIRST_RUN_UBOL] PASS: CrashRecovery dirty marker preserves session.recovery.json and cleans up on exit")
 
         // 2. Verify first-run production WebExtensionHelper installs ubol-stock-default in writable profile dir
-        let profile = BrowserProfile(qaID: UUID(), root: tmp, sessionFile: sessionFile, websiteStoreID: nil)
+        let profile = try BrowserProfile.isolatedTemporary(root: tmp, persistentSession: true)
         let ds = WKWebsiteDataStore.nonPersistent()
         WebExtensionHelper.shared.setup(profile: profile, dataStore: ds)
         for _ in 0..<60 {
@@ -1618,7 +1624,8 @@ final class OnboardingAndImportQA: NSObject, NSApplicationDelegate {
     }
 
     private func run() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("onboarding-qa-\(UUID().uuidString)", isDirectory: true)
+        let candidateTmp = FileManager.default.temporaryDirectory.appendingPathComponent("onboarding-qa-\(UUID().uuidString)", isDirectory: true)
+        let tmp = try QAIsolationGuard.validatedTemporaryDirectory(candidateTmp)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 

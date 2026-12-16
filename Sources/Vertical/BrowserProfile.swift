@@ -22,6 +22,36 @@ struct BrowserProfile {
                            digest[12], digest[13], digest[14], digest[15]))
     }
 
+    /// Explicit isolated QA profile constructor. Never falls back to production
+    /// Application Support and rejects non-canonical, symlinked, or non-temporary roots before any I/O.
+    static func isolatedTemporary(
+        root: URL,
+        identifier: UUID = UUID(),
+        persistentSession: Bool = false,
+        websiteStoreID: UUID? = nil,
+        temporaryDirectory: URL = FileManager.default.temporaryDirectory
+    ) throws -> Self {
+        let canonicalRoot = try QAIsolationGuard.validatedTemporaryDirectory(
+            root,
+            within: temporaryDirectory
+        )
+        return Self(
+            qaID: identifier,
+            root: canonicalRoot,
+            sessionFile: persistentSession ? canonicalRoot.appendingPathComponent("session.json") : nil,
+            websiteStoreID: websiteStoreID
+        )
+    }
+
+    func requireIsolatedRoot(
+        within temporaryDirectory: URL = FileManager.default.temporaryDirectory
+    ) throws -> URL {
+        guard isQA, let root else {
+            throw QAIsolationError.missingIsolatedProfile
+        }
+        return try QAIsolationGuard.validatedTemporaryDirectory(root, within: temporaryDirectory)
+    }
+
     static func resolve(arguments: [String], bundleIdentifier: String?, forceQA: Bool = false,
                         temporaryDirectory: URL = FileManager.default.temporaryDirectory) -> Self {
         #if VERTICAL_UBO
@@ -39,18 +69,19 @@ struct BrowserProfile {
         let isQA = forceQA || bundleIdentifier == "com.vertical.webkit.qa"
             || arguments.contains { $0 == "--qa" || $0.hasPrefix("--qa-") }
         if isQA {
-            let temp = temporaryDirectory.resolvingSymlinksInPath()
-            if let fixture = PersistenceQA.parse(arguments) {
-                let directory = fixture.directory.resolvingSymlinksInPath()
-                if directory.deletingLastPathComponent().path == temp.path,
+            let temp = try? QAIsolationGuard.canonicalTemporaryBase(temporaryDirectory)
+            if let temp, let fixture = PersistenceQA.parse(arguments) {
+                if let directory = try? QAIsolationGuard.validatedTemporaryDirectory(fixture.directory, within: temp),
+                   directory.deletingLastPathComponent().path == temp.path,
                    directory.lastPathComponent.hasPrefix("vertical-webkit-qa-") {
                     return Self(qaID: fixture.identifier, root: directory,
                                 sessionFile: directory.appendingPathComponent("session.json"),
                                 websiteStoreID: fixture.identifier)
                 }
+                return Self(qaID: fixture.identifier, root: nil, sessionFile: nil, websiteStoreID: nil)
             }
             let id = UUID()
-            let directory = temp.appendingPathComponent("vertical-qa-\(id.uuidString)", isDirectory: true)
+            let directory = temp?.appendingPathComponent("vertical-qa-\(id.uuidString)", isDirectory: true)
             return Self(qaID: id, root: directory, sessionFile: nil, websiteStoreID: nil)
         }
 

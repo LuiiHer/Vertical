@@ -48,6 +48,7 @@ This document defines the mandatory development rules, architectural standards, 
   - Automated checks supplement this manual validation.
 - **Harness Safety**:
   - Multi-window test runners must verify that auxiliary windows do not trigger recursive QA suites (e.g., checking `openWindows.count <= 1`).
+  - **Prohibited QA Profile Resolution & `HOME`/`CFFIXED_USER_HOME` Overrides**: QA harnesses, tests, and standalone scripts must **NEVER** invoke `BrowserProfile.resolve(...)` with the production bundle identifier (`com.vertical.webkit`) or `forceQA: false`, and must **NEVER** rely on `HOME` or `CFFIXED_USER_HOME` environment overrides (Foundation's `FileManager.urls(for: .applicationSupportDirectory, ...)` and `homeDirectoryForCurrentUser` can ignore `HOME` and resolve the real user's `~/Library`). Always construct QA profiles exclusively with `BrowserProfile.isolatedTemporary(root:...)` and validate explicit temporary roots through `QAIsolationGuard` (canonical paths, symlink rejection, fail-closed before any I/O), and **NEVER** read `~/Library`, real user profiles, or Keychain from QA.
 - **Data Protection & Backups**:
   - Create reversible backups of configuration or database files before migrations.
   - Never wipe or overwrite existing user profiles, tabs, or session state.

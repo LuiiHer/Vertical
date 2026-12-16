@@ -13842,11 +13842,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             check(false, "synthetic CRX3 integrity test setup (\(error))")
         }
 
-        // 11. Read-only preflight check on real Bitwarden 2026.11.0 original.crx (if present, no vault access)
-        let realBWDir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Vertical WebKit/Extensions/nngceckbapebfimnlniiiahkandclblb/F1B213B6-2A15-40E3-BB93-283537558544", isDirectory: true)
-        let realBWCRX = realBWDir.appendingPathComponent("original.crx", isDirectory: false)
-        if FileManager.default.fileExists(atPath: realBWCRX.path),
+        // 11. Optional isolated preflight check on an explicit Bitwarden 2026.11.0 CRX fixture (never reads production ~/Library)
+        let explicitBWCRX: URL? = ProcessInfo.processInfo.environment["VERTICAL_QA_BITWARDEN_CRX"]
+            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: false) }
+        if let realBWCRX = explicitBWCRX,
+           (try? QAIsolationGuard.rejectProductionOrLibraryPath(realBWCRX)) != nil,
+           (try? QAIsolationGuard.rejectSymlink(at: realBWCRX)) != nil,
+           FileManager.default.fileExists(atPath: realBWCRX.path),
            let bwCRXData = try? Data(contentsOf: realBWCRX, options: [.mappedIfSafe]) {
             let cleanBWDir = tmpDir.appendingPathComponent("bw-clean-verify", isDirectory: true)
             do {
@@ -15931,9 +15933,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         // Verify OfflineContentRules cold compile, in-flight coalescing, warm lookup hit, and obsolete list cleanup.
         let rulesTempDir = FileManager.default.temporaryDirectory.appendingPathComponent("qa-offline-rules-\(UUID().uuidString)", isDirectory: true)
+        guard let qaRulesProfile = try? BrowserProfile.isolatedTemporary(root: rulesTempDir) else {
+            check(false, "OfflineContentRules QA profile failed isolation guard")
+            return
+        }
         try? FileManager.default.createDirectory(at: rulesTempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: rulesTempDir) }
-        let qaRulesProfile = BrowserProfile(qaID: UUID(), root: rulesTempDir, sessionFile: nil, websiteStoreID: nil)
         let rulesProbe = OfflineContentRules()
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             var remaining = 2
@@ -16426,8 +16431,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         defer { NSApp.terminate(nil) }
         guard #available(macOS 15.4, *), profile.isQA,
               let dir = persistenceQA?.directory,
-              let profileRoot = profile.root,
-              profileRoot.resolvingSymlinksInPath().path == dir.resolvingSymlinksInPath().path else {
+              let profileRoot = try? profile.requireIsolatedRoot(),
+              let canonicalDir = try? QAIsolationGuard.validatedTemporaryDirectory(dir),
+              profileRoot.path == canonicalDir.path else {
             fputs("[QA_EXT_COMPAT] FAIL Invalid QA profile or PersistenceQA root mismatch (profileRoot=\(profile.root?.path ?? "nil") persistenceDir=\(persistenceQA?.directory.path ?? "nil"))\n", stderr)
             exit(1)
         }
@@ -19613,6 +19619,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     #endif
 
     private func runPersistenceQA(_ fixture: PersistenceQA) {
+        guard (try? profile.requireIsolatedRoot()) != nil else {
+            fputs("[PERSISTENCE] FAIL isolated profile required\n", stderr)
+            NSApp.terminate(nil)
+            return
+        }
         let googleURL = "https://www.google.com/search?q=hola&hl=es"
         if fixture.writing {
             do {
@@ -22743,15 +22754,17 @@ extension VerticalController {
                 if !glancePreview.web.isLoading, glancePreview.web.url?.absoluteString == glanceURL.absoluteString { break }
                 try? await Task.sleep(nanoseconds: 40_000_000)
             }
+            let captureRoot = (try? profile.requireIsolatedRoot()) ?? FileManager.default.temporaryDirectory
             if let gView = glancePreview.popover?.contentViewController?.view {
-                glanceCaptured = captureViewPNG(gView, to: "/tmp/qa-glance-preview.png")
+                glanceCaptured = captureViewPNG(gView, to: captureRoot.appendingPathComponent("qa-glance-preview.png").path)
             }
             glancePreview.moveToFloat()
         }
         try? await Task.sleep(nanoseconds: 250_000_000)
         var floatCaptured = false
+        let captureRoot = (try? profile.requireIsolatedRoot()) ?? FileManager.default.temporaryDirectory
         if let fView = littleWindows.last?.window?.contentView {
-            floatCaptured = captureViewPNG(fView, to: "/tmp/qa-float-preview.png")
+            floatCaptured = captureViewPNG(fView, to: captureRoot.appendingPathComponent("qa-float-preview.png").path)
         }
         check(glanceDimAttached && glanceControlsAccessible, "Glance attaches dim overlay and accessible icon controls")
         check(glanceCaptured && floatCaptured, "Offscreen visual PNG snapshots captured for Glance and Float")

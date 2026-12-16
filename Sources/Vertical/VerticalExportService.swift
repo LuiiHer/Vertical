@@ -302,29 +302,8 @@ enum VerticalExportService {
     /// Atomically writes `data` to `destinationURL` using a `0o600` temporary sibling file
     /// so sensitive exports (passwords CSV, history, backups) are never world-readable at any point.
     static func writeRestrictedAtomic(data: Data, to destinationURL: URL) throws {
-        let dir = destinationURL.deletingLastPathComponent()
-        let tempName = ".vertical-export-\(UUID().uuidString).tmp"
-        let tempURL = dir.appendingPathComponent(tempName)
-        let fd = Darwin.open(tempURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
-        guard fd >= 0 else {
-            throw VerticalExportError.writeFailed(String(cString: strerror(errno)))
-        }
-        var moved = false
-        defer {
-            if !moved {
-                try? FileManager.default.removeItem(at: tempURL)
-            }
-        }
         do {
-            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-            try handle.write(contentsOf: data)
-            try handle.synchronize()
-            try handle.close()
-            guard Darwin.rename(tempURL.path, destinationURL.path) == 0 else {
-                throw VerticalExportError.writeFailed(String(cString: strerror(errno)))
-            }
-            moved = true
-            _ = Darwin.chmod(destinationURL.path, S_IRUSR | S_IWUSR)
+            try QAIsolationGuard.writeRestrictedAtomic(data: data, to: destinationURL)
         } catch {
             throw VerticalExportError.writeFailed(error.localizedDescription)
         }

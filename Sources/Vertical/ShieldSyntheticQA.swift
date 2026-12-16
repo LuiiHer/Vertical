@@ -79,8 +79,12 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
         let qaID = UUID()
         let qaRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("vertical-webkit-qa-shield-\(qaID.uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: qaRoot, withIntermediateDirectories: true)
-        let profile = BrowserProfile(qaID: qaID, root: qaRoot, sessionFile: nil, websiteStoreID: nil)
+        guard let profile = try? BrowserProfile.isolatedTemporary(root: qaRoot, identifier: qaID),
+              let isolatedRoot = profile.root else {
+            check(false, "QA root failed isolation guard")
+            return
+        }
+        try? FileManager.default.createDirectory(at: isolatedRoot, withIntermediateDirectories: true)
 
         // 1. Compile ContentRules.json via OfflineContentRules
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in

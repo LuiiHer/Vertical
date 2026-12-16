@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SQLite3
 
@@ -24,10 +25,23 @@ final class HistoryStore {
         if let db { sqlite3_close(db) }
     }
 
+    private static func isSymlink(_ url: URL) -> Bool {
+        var st = stat()
+        if Darwin.lstat(url.path, &st) == 0 {
+            return (st.st_mode & S_IFMT) == S_IFLNK
+        }
+        return errno == ELOOP || errno == ENOTDIR
+    }
+
     private func openAndMigrate() {
         guard let dbURL else { return }
+        let parent = dbURL.deletingLastPathComponent()
+        guard !Self.isSymlink(parent), !Self.isSymlink(dbURL) else {
+            NSLog("Vertical history: refused symlink storage path")
+            return
+        }
         do {
-            try FileManager.default.createDirectory(at: dbURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         } catch {
             NSLog("Vertical history: could not create storage directory")
             return

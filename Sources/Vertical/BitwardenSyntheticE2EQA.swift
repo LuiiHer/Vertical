@@ -118,14 +118,16 @@ final class BitwardenSyntheticE2EQA: NSObject, NSApplicationDelegate {
         let qaID = UUID()
         let qaRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("vertical-webkit-qa-bwe2e-\(qaID.uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: qaRoot, withIntermediateDirectories: true)
-
-        let profile = BrowserProfile(
-            qaID: qaID,
+        guard let profile = try? BrowserProfile.isolatedTemporary(
             root: qaRoot,
-            sessionFile: qaRoot.appendingPathComponent("session.json"),
+            identifier: qaID,
+            persistentSession: true,
             websiteStoreID: qaID
-        )
+        ), let isolatedRoot = profile.root else {
+            check(false, "QA root failed isolation guard")
+            return
+        }
+        try? FileManager.default.createDirectory(at: isolatedRoot, withIntermediateDirectories: true)
         let dataStore = profile.makeWebsiteStore(privateBrowsing: false)
         WebExtensionHelper.shared.setup(profile: profile, dataStore: dataStore)
 
@@ -606,7 +608,7 @@ final class BitwardenSyntheticE2EQA: NSObject, NSApplicationDelegate {
                            let tiff = img.tiffRepresentation,
                            let rep = NSBitmapImageRep(data: tiff),
                            let png = rep.representation(using: .png, properties: [:]) {
-                            try? png.write(to: URL(fileURLWithPath: "/tmp/qa_inline_menu.png"))
+                            try? png.write(to: isolatedRoot.appendingPathComponent("qa_inline_menu.png"))
                         }
                         // Click the inline menu suggestion item!
                         let dropY = Double(listT + listH / 2)
