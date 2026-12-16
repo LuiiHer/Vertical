@@ -47,7 +47,7 @@ enum TabHibernation: String, CaseIterable {
     static let monitor = WKUserScript(source: """
         (() => {
             if (typeof globalThis.verticalCanHibernate === 'function') return;
-            const seen = new WeakSet();
+            const seen = new WeakMap();
             const tracked = new Set();
             let nonTextDirty = false;
             let detachedDirty = false;
@@ -74,33 +74,31 @@ enum TabHibernation: String, CaseIterable {
                 return true;
             }
 
-            function hasContent(el) {
-                return Boolean(el && el.isConnected && rawHasText(el));
-            }
-
-            function track(target) {
+            function track(event) {
+                const target = event.target;
                 if (!target || target.nodeType !== 1) return;
                 if (!isTextControl(target)) {
                     nonTextDirty = true;
                     return;
                 }
-                if (seen.has(target)) return;
-                seen.add(target);
-                tracked.add(new WeakRef(target));
+                let entry = seen.get(target);
+                if (!entry) {
+                    entry = { reference: new WeakRef(target), dirty: false };
+                    seen.set(target, entry);
+                    tracked.add(entry);
+                }
+                if (rawHasText(target)) {
+                    entry.dirty = true;
+                } else if (event.isTrusted && event.type === 'input') {
+                    // A native input event can establish that the user emptied
+                    // this control. A page-driven reset or submit cannot.
+                    entry.dirty = false;
+                }
             }
 
             for (const event of ['beforeinput', 'input', 'change']) {
-                addEventListener(event, (e) => track(e.target), { capture: true, passive: true });
+                addEventListener(event, track, { capture: true, passive: true });
             }
-            addEventListener('submit', (e) => {
-                if (e.defaultPrevented) return;
-                nonTextDirty = false;
-                detachedDirty = false;
-            }, { capture: false, passive: true });
-            addEventListener('reset', () => {
-                nonTextDirty = false;
-                detachedDirty = false;
-            }, { capture: true, passive: true });
 
             globalThis.verticalCanHibernate = () => {
                 try {
@@ -115,16 +113,13 @@ enum TabHibernation: String, CaseIterable {
                         return false;
                     }
                     let hasDraft = false;
-                    for (const reference of tracked) {
-                        const el = reference.deref();
-                        if (!el) { tracked.delete(reference); continue; }
-                        if (!el.isConnected) {
-                            if (rawHasText(el)) {
-                                detachedDirty = true;
-                            }
-                            tracked.delete(reference);
-                            seen.delete(el);
-                        } else if (hasContent(el)) {
+                    for (const entry of tracked) {
+                        const el = entry.reference.deref();
+                        if (!el || !el.isConnected) {
+                            if (entry.dirty || rawHasText(el)) detachedDirty = true;
+                            tracked.delete(entry);
+                            if (el) seen.delete(el);
+                        } else if (entry.dirty || rawHasText(el)) {
                             hasDraft = true;
                         }
                     }
