@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
+
 # Reproducible minimalist DMG packager for Vertical.
 # Uses the official Resources/AppIcon.icns and /Applications symlink with no external/unverified assets.
 
@@ -21,6 +22,7 @@ EOF
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+source "$SCRIPT_DIR/notary-submission.sh"
 
 app_path="$REPO_ROOT/build/Vertical Alpha Native.app"
 output_dmg=""
@@ -87,7 +89,7 @@ if [ "$dry_run" -eq 1 ]; then
     echo "[DRY-RUN] Create minimalist DMG from $app_path -> $output_dmg (volume='$volume_name', icon='$icon_path', symlink='/Applications')"
     [ -z "$read_me" ] || echo "[DRY-RUN] Include Read Me.rtf from $read_me"
     [ -n "$sign_identity" ] && echo "[DRY-RUN] codesign --force --timestamp --sign '$sign_identity' '$output_dmg'"
-    [ -n "$notary_profile" ] && echo "[DRY-RUN] xcrun notarytool submit '$output_dmg' --keychain-profile '$notary_profile' --wait && xcrun stapler staple '$output_dmg'"
+    [ -n "$notary_profile" ] && echo "[DRY-RUN] xcrun notarytool submit '$output_dmg' --keychain-profile '$notary_profile' --wait --output-format json [require Accepted] && xcrun stapler staple '$output_dmg'"
     exit 0
 fi
 
@@ -165,9 +167,11 @@ if [ -n "$sign_identity" ]; then
 fi
 
 if [ -n "$notary_profile" ]; then
-    xcrun notarytool submit "$output_dmg" --keychain-profile "$notary_profile" --wait
+    submit_for_notarization "$output_dmg" "$notary_profile"
     xcrun stapler staple "$output_dmg"
     xcrun stapler validate "$output_dmg"
+    codesign --verify --strict "$output_dmg"
+    hdiutil verify "$output_dmg"
     spctl --assess --type open --context context:primary-signature --verbose=4 "$output_dmg"
 fi
 
