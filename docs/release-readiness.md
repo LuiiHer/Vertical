@@ -1,6 +1,6 @@
 # Release readiness — engineering checklist
 
-> This checklist records Build 34 readiness. For the current ad-hoc Build 40 manual release and installation status, see [INSTALLATION.md](../INSTALLATION.md).
+> Historical Build 34 checklist. For current download and signing status, see the [installation guide](../INSTALLATION.md).
 
 Status (updated for Build 34 integration candidate on `release/b34-final-candidate`, merging `release/b33-final-prep` `22653e0` + `fix/b33-media-permission-lifecycle` `90d88c8`):
 

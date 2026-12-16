@@ -1,6 +1,6 @@
 # Vertical macOS Distribution & Updates Guide
 
-The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build41) is a manual, ad-hoc release with the Sparkle feed disabled. See [installation](../INSTALLATION.md#install-the-dmg). The signing, hosting, and appcast procedures below govern Sparkle 2 updates for `B42+` (both ad-hoc Pre-Alpha and future notarized Developer ID releases).
+[Build 45](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) is the current public Pre-Alpha DMG and uses ad hoc signing. Its public HTTPS Sparkle feed is active. B46 is a local Developer ID–signed, notarized candidate. See [installation](../INSTALLATION.md) for the public download.
 
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).
@@ -14,7 +14,7 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
   - `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` default to `false` (strictly opt-in).
   - Sparkle system-profile reporting is disabled (`sendsSystemProfile = false`, `SUEnableSystemProfiling = false`).
   - `SUFeedURL` (HTTPS-only) and `SUPublicEDKey` are omitted from `Info.plist` unless explicitly provided at build time (`--feed-url`, `--public-ed-key`), so unconfigured builds never contact an inactive or invented endpoint.
-  - Before Sparkle relaunches for an update, `UpdateManager.updaterWillRelaunchApplication` synchronously flushes `VerticalController` session state (`persist()` + `persistQueue.sync`) so tabs, Spaces, history, extensions, and preferences survive intact.
+  - Before Sparkle relaunches for an update, Vertical flushes pending session writes. A successful install alone does not establish full profile or credential continuity.
 
 ## 3. Free HTTPS Hosting & Versioned URLs
 - **Stable Appcast Feed URL (Owner-Controlled)**: `https://luiiher.github.io/Vertical/updates/appcast.xml` served over HTTPS via GitHub Pages on `LuiiHer/Vertical` (HTTPS enforced; publish the appcast only after its enclosure is downloadable).
@@ -32,9 +32,9 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
 - **Key Rotation / Recovery**: If the private key is ever rotated, Sparkle 2 requires the installed and new apps to share a valid Apple Developer ID Designated Requirement so code-signature verification can trust the updated `SUPublicEDKey`.
 
 ## 5. Ad-Hoc Sparkle Behavior, Keychain ACLs & Developer ID Transition
-- **Ad-Hoc Self-Updates Work via EdDSA (`SUUpdateValidator.m`)**: In Sparkle 2.9.6 (`validateUpdateForHost`), validation requires `passedDSACheck || passedCodeSigning`. When both the installed app and the update carry the same `SUPublicEDKey` and the archive passes EdDSA verification (`passedDSACheck == YES`), Sparkle only verifies the new bundle's own signature integrity (`codeSignatureIsValidAtBundleURL:`), allowing a signing identity transition in the validator without matching `cdhash`. Test **ad-hoc → Developer ID** with the actual notarized artifacts before enabling the feed.
-- **Keep signature channels separate**: A valid EdDSA signature alone does not guarantee continuity of the macOS designated requirement. Keep Apple Development-signed builds off the public ad-hoc feed. Verify the designated requirement and test Keychain-dependent behavior on the specific transition before claiming continuity.
-- **Manual upgrade from B41 or an unconfigured B42**: Install the first feed-enabled public build from the DMG. Subsequent public updates use Sparkle once a newer signed archive is available.
+- Sparkle installed the exact Developer ID B46 candidate over an isolated ad hoc B45 copy using a signed feed on HTTP loopback. The synthetic session file stayed intact. The B46 transition over trusted HTTPS and first launch from a downloaded DMG remain pending.
+- Keep Apple Development-signed builds on a compatible signing channel. Test Keychain and Bitwarden in an isolated profile before claiming continuity across a signing change.
+- Builds without a configured feed require manual installation. A configured feed only offers compatible builds it actually lists.
 
 ## 6. Ordered Release Flow
 1. **Bump monotonic build**: Choose `N > current CFBundleVersion` with numeric `X.Y.Z`.
@@ -46,7 +46,6 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
      --public-ed-key "KzkeHktZ97BZ1Ikbo9ncKVkBNwC30EqnKIlMAAvg7/U="
    ```
 4. **Signing & Packaging**:
-   - *Ad-hoc Pre-Alpha*: package the ad-hoc-signed `.app` into `Vertical-X.Y.Z-bN.zip` (`ditto -c -k --sequesterRsrc --keepParent`) and optional DMG (`./Scripts/release/create-dmg.sh --app "build/Vertical Alpha Native.app"`).
    - *Developer ID*: prepare a clean copy of the Release bundle, including any size or metadata cleanup, before signing. Run `./Scripts/release/sign-and-notarize.sh` with a valid `Developer ID Application` identity and a validated local `notarytool` Keychain profile. This signs nested code and the app with Hardened Runtime and secure timestamps, waits for Apple to accept it, staples the app and creates the Sparkle ZIP. Run `./Scripts/release/create-dmg.sh` from that same stapled app with the same identity and profile. It signs, notarizes and staples the DMG separately. Verify Gatekeeper and stapler on the app extracted from the final ZIP and mounted DMG.
    - Confirm B45’s public ad-hoc build can install the Developer ID update via an isolated HTTPS feed. Then test a higher build signed with the same Developer ID. Compare designated requirements and test Keychain access using disposable records and a test Bitwarden vault. Treat the Apple Development-signed personal profile as a separate migration.
 5. **Generate the appcast and sign its XML**: Put only Sparkle update ZIPs and their release notes in the archive directory. The generator signs each enclosure.

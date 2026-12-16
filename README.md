@@ -18,7 +18,7 @@
   <a href="https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45">Download</a> · <a href="INSTALLATION.md#install-the-dmg">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
 </p>
 
-> **Pre-Alpha 0.1.0 build 45.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) or build from source. The DMG is ad-hoc signed and not notarized. The maintainer opened the public B40 download on one Mac using the per-app Gatekeeper exception. See [installation](INSTALLATION.md#install-the-dmg) for checksum verification and the per-app Gatekeeper procedure. Public Build 43 can update through **Vertical → Check for Updates…**. Install manually from Build 41 or a Build 42 without a feed.
+> **Public Pre-Alpha 0.1.0 build 45.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45). B45 is ad hoc signed and not notarized. Build 46 is a local Developer ID–signed, notarized candidate and is not available to download. See the [installation guide](INSTALLATION.md) for macOS requirements and updates.
 
 <p align="center">
   <img src="docs/images/clear-with-favicons-compact.png" alt="Vertical Clear with Favicons layout in isolated QA" width="760">
