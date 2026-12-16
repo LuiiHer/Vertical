@@ -1,0 +1,19 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Vertical</title>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Wed, 16 Dec 2026 01:18:46 -0400</pubDate>
+            <sparkle:version>43</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build43/Vertical-0.1.0-b43.zip" length="18923463" type="application/octet-stream" sparkle:edSignature="GJXnQoEmBu6diS+e7bwqxDS2wvaDIkmAEKVh8WuFO8pJ+P1CKSZzW286dwYA1tG6qcdlO9fCpeorGLLEhi7JCQ=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: XDzdRXMOZ0zuBSYDV04cI4/Kpt82t3w8r1EoVfkAnI/rYFgCZDdwNYcVs/6a0rVOV7FXH52PAI0fEKONvJ9PAg==
+length: 1133
+-->
