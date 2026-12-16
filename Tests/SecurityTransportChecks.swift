@@ -22,6 +22,22 @@ struct SecurityTransportChecks {
         precondition(String(decoding: count, as: UTF8.self) == "2,0", "Two partitions, two requests, zero cookie or auth headers")
         print("PASS favicon deduplication, partition isolation, stateless requests and scoped rendering")
 
+        let shortcuts = LocalFaviconHelper()
+        async let coldA = resolveShortcut(from: shortcuts, url: endpoint.appendingPathComponent("one"))
+        async let coldB = resolveShortcut(from: shortcuts, url: endpoint.appendingPathComponent("two"))
+        let (a, b) = await (coldA, coldB)
+        precondition(a == icons[0] && a == b, "Cold shortcuts coalesce discovery by origin")
+        let warm = await resolveShortcut(from: shortcuts, url: endpoint.appendingPathComponent("warm"))
+        precondition(warm == a)
+        var otherOrigin = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+        otherOrigin.host = "localhost"
+        let missing = await resolveShortcut(from: shortcuts, url: otherOrigin.url!)
+        let retry = await resolveShortcut(from: shortcuts, url: otherOrigin.url!)
+        precondition(missing == nil && retry == nil, "An unavailable origin cannot borrow another icon")
+        let (shortcutCount, _) = try await URLSession.shared.data(from: endpoint.appendingPathComponent("shortcut-count"))
+        precondition(String(decoding: shortcutCount, as: UTF8.self) == "2,3,0", "Warm and negative lookups generate no traffic")
+        print("PASS cold discovery, warm shortcut cache, negative cache and origin isolation")
+
         guard #available(macOS 15.4, *) else { return }
         let ext = try await WKWebExtension(resourceBaseURL: manifestDirectory)
         let context = WKWebExtensionContext(for: ext)
@@ -64,6 +80,12 @@ struct SecurityTransportChecks {
         context.setPermissionStatus(.deniedExplicitly, for: pattern)
         precondition(authorize() == nil, "Revoked host grants fail closed")
         print("PASS WebKit grant decisions, CSP guard and approved loopback handshake")
+    }
+
+    private static func resolveShortcut(from store: LocalFaviconHelper, url: URL) async -> String? {
+        await withCheckedContinuation { continuation in
+            store.resolveShortcutIcon(for: url) { continuation.resume(returning: $0) }
+        }
     }
 
     private static func fetch(from store: LocalFaviconHelper, url: URL) async -> String? {

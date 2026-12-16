@@ -17,6 +17,7 @@ SOURCE = ROOT / "Sources/Vertical"
 lock = Lock()
 icon_requests = 0
 authenticated_requests = 0
+shortcut_page_requests = 0
 
 
 def chunk(name, data):
@@ -34,7 +35,7 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        global icon_requests, authenticated_requests
+        global icon_requests, authenticated_requests, shortcut_page_requests
         if self.path == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
             self.protocol_version = "HTTP/1.1"
             self.send_response(101)
@@ -55,6 +56,23 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "image/png")
             self.end_headers()
             self.wfile.write(PNG)
+        elif self.path == "/":
+            with lock:
+                shortcut_page_requests += 1
+            icon = "/icon.png" if self.headers["Host"].startswith("127.0.0.1:") else "/unavailable.png"
+            other_host = "localhost" if self.headers["Host"].startswith("127.0.0.1:") else "127.0.0.1"
+            external = "http://" + other_host + ":" + str(self.server.server_port) + "/icon.png"
+            body = f"<html><head><link rel='icon' href='{external}'><link href='{icon}' rel='shortcut icon'></head></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(body.encode())
+        elif self.path == "/shortcut-count":
+            with lock:
+                status = f"{shortcut_page_requests},{icon_requests},{authenticated_requests}".encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(status)
         elif self.path == "/requests":
             with lock:
                 result = f"{icon_requests},{authenticated_requests}".encode()

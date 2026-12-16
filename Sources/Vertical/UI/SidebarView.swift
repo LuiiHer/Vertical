@@ -361,7 +361,17 @@ final class SidebarScroller: NSScroller {
 }
 
 private struct SidebarScrollerAnchor: NSViewRepresentable {
+    typealias Rail = (width: CGFloat, edgeInset: CGFloat, right: Bool)
+    let hoverRail: Rail?
+    let onViewport: (CGRect) -> Void
+
     final class Anchor: NSView {
+        var hoverRail: Rail? {
+            didSet { if hoverRail == nil { lastViewport = .zero } }
+        }
+        var onViewport: ((CGRect) -> Void)?
+        private var lastViewport = CGRect.zero
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil else { return }
@@ -375,7 +385,27 @@ private struct SidebarScrollerAnchor: NSViewRepresentable {
         }
 
         func configureScroller() {
-            guard let scroll = enclosingScrollView, let current = scroll.verticalScroller,
+            guard let scroll = enclosingScrollView else { return }
+            if let rail = hoverRail, let content = window?.contentView {
+                let clip = scroll.contentView
+                // The hover host may overshoot the window edge. Fit a
+                // symmetric grid around the rail's center within the clip.
+                let windowBounds = clip.convert(content.bounds, from: content)
+                let center = rail.right ? windowBounds.maxX - rail.edgeInset - rail.width / 2
+                    : windowBounds.minX + rail.edgeInset + rail.width / 2
+                let halfWidth = min(rail.width / 2, center - clip.bounds.minX, clip.bounds.maxX - center)
+                let viewport = CGRect(x: center - halfWidth - clip.bounds.minX, y: 0,
+                                      width: halfWidth * 2, height: 0)
+                if viewport.width > 1, abs(lastViewport.width - viewport.width) > 0.25
+                    || abs(lastViewport.minX - viewport.minX) > 0.25 {
+                    lastViewport = viewport
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.lastViewport == viewport else { return }
+                        self.onViewport?(viewport)
+                    }
+                }
+            }
+            guard scroll.hasVerticalScroller, let current = scroll.verticalScroller,
                   !(current is SidebarScroller) else { return }
             let scroller = SidebarScroller(frame: current.frame)
             scroller.controlSize = current.controlSize
@@ -387,7 +417,11 @@ private struct SidebarScrollerAnchor: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
-    func updateNSView(_ view: Anchor, context: Context) { view.configureScroller() }
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.hoverRail = hoverRail
+        view.onViewport = onViewport
+        view.configureScroller()
+    }
 }
 
 struct TabBadgeView: View {
@@ -601,6 +635,7 @@ struct SidebarView<Address: View, Footer: View>: View {
     let compact: Bool
     let railExpanded: Bool
     var expandedWidth: CGFloat = 260
+    var railEdgeInset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let palette: ChromePalette
     let onSelectSpace: (String) -> Void
@@ -658,6 +693,7 @@ struct SidebarView<Address: View, Footer: View>: View {
     @State private var dragCurrentLocation: CGPoint = .zero
     @State private var activeDropZone: SidebarDropZoneID?
     @State private var activeTabEdge: TabDropEdge = .top
+    @State private var hoverViewport: CGRect?
     @State private var scrollMonitor: Any?
     @Namespace private var selectionNS
 
@@ -672,7 +708,8 @@ struct SidebarView<Address: View, Footer: View>: View {
     private var rowGap: CGFloat { (!isCompact && state.compactDensity) ? 2 : 4 }
 
     private var favoriteMetrics: FavoriteGridMetrics {
-        FavoriteGridMetrics(width: isCompact ? compactWidth : expandedWidth, compact: isCompact,
+        FavoriteGridMetrics(width: isCompact ? compactWidth : (railExpanded ? hoverViewport?.width ?? expandedWidth : expandedWidth),
+                            compact: isCompact,
                             requestedColumns: state.favoriteColumns, hoverLayout: state.sidebarMode != .expanded)
     }
 
@@ -751,7 +788,7 @@ struct SidebarView<Address: View, Footer: View>: View {
         let _ = { QASidebarDragStats.sidebarBodyCount += 1 }()
         #endif
         ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
+            VStack(alignment: railExpanded ? .leading : .center, spacing: 0) {
                 if isCompact && state.chromeLayout.usesFaviconRail && state.preferences["hoverExpand"] == "false" {
                     ChromeButton(label: tr("Expandir barra lateral"), icon: "sidebar.left", action: onToggleRail)
                 }
@@ -769,6 +806,7 @@ struct SidebarView<Address: View, Footer: View>: View {
                             )
                             if SidebarRendererConfig.appkitFavorites {
                                 appKitFavoritesView(projection: projection)
+                                    .offset(x: railExpanded ? hoverViewport?.minX ?? 0 : 0)
                                     .id("favorites-grid")
                                     .sidebarDropZone(.favorites)
                             } else {
@@ -794,6 +832,7 @@ struct SidebarView<Address: View, Footer: View>: View {
                                     onMoveFavorite: moveFavorite
                                 )
                                 .equatable()
+                                .offset(x: railExpanded ? hoverViewport?.minX ?? 0 : 0)
                                 .id("favorites-grid")
                                 .sidebarDropZone(.favorites)
                             }
@@ -914,14 +953,21 @@ struct SidebarView<Address: View, Footer: View>: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(alignment: .topLeading) {
-                            SidebarScrollerAnchor().frame(width: 0, height: 0)
+                            SidebarScrollerAnchor(
+                                hoverRail: railExpanded ? (expandedWidth, railEdgeInset, state.sidebarOnRight) : nil,
+                                onViewport: { hoverViewport = $0 }
+                            )
+                                .frame(width: 0, height: 0)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
                         .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.24), value: state.activeSpaceId)
                     }
+                    // Hover rows can have a wider ideal size than the rail.
+                    // Keep the viewport itself anchored to the rail edge.
+                    .frame(width: railExpanded ? expandedWidth : nil)
                     .clipped()
-                    .scrollIndicators(.automatic, axes: .vertical)
+                    .scrollIndicators(isCompact ? .never : .automatic, axes: .vertical)
                     .background(
                         GeometryReader { geo in
                             Color.clear
@@ -1085,7 +1131,7 @@ struct SidebarView<Address: View, Footer: View>: View {
             #endif
             eventState.dropZones = $0
         }
-        .frame(width: isCompact ? compactWidth : expandedWidth)
+        .frame(width: isCompact ? compactWidth : expandedWidth, alignment: railExpanded ? .leading : .center)
         .foregroundStyle(palette.text)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(isCompact ? tr("Barra lateral compacta") : tr("Barra lateral"))

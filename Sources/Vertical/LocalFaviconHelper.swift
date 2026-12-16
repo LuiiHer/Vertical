@@ -4,6 +4,7 @@ import AppKit
 final class LocalFaviconHelper {
     static let shared = LocalFaviconHelper()
     private let session: URLSession
+    private let sameOriginSession: URLSession
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -12,17 +13,29 @@ final class LocalFaviconHelper {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.urlCredentialStorage = nil
-        session = URLSession(configuration: config, delegate: IconRedirectPolicy(), delegateQueue: nil)
+        session = URLSession(configuration: config, delegate: IconRedirectPolicy(sameOriginOnly: false), delegateQueue: nil)
+        sameOriginSession = URLSession(configuration: config, delegate: IconRedirectPolicy(sameOriginOnly: true), delegateQueue: nil)
     }
 
-    deinit { session.invalidateAndCancel() }
+    deinit {
+        session.invalidateAndCancel()
+        sameOriginSession.invalidateAndCancel()
+    }
 
     private final class IconRedirectPolicy: NSObject, URLSessionTaskDelegate {
+        let sameOriginOnly: Bool
+
+        init(sameOriginOnly: Bool) {
+            self.sameOriginOnly = sameOriginOnly
+        }
+
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
                         completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            guard let target = request.url, LocalFaviconHelper.isIconURL(target) else {
+            guard let target = request.url, LocalFaviconHelper.isIconURL(target),
+                  task.originalRequest?.url?.scheme != "https" || target.scheme == "https",
+                  !sameOriginOnly || SiteIdentity.origin(target) == SiteIdentity.origin(task.originalRequest?.url) else {
                 completionHandler(nil)
                 return
             }
@@ -53,6 +66,8 @@ final class LocalFaviconHelper {
     private var cacheOrder: [String] = []
     private var failures: [RequestKey: TimeInterval] = [:]
     private var inFlight: [RequestKey: [(String?) -> Void]] = [:]
+    private var shortcutLookups: [String: [(String?) -> Void]] = [:]
+    private var shortcutMisses: [String: TimeInterval] = [:]
     private var latestRequest: [String: RequestKey] = [:]
     private let lock = NSLock()
     private static let imageLock = NSLock()
@@ -266,6 +281,96 @@ final class LocalFaviconHelper {
         let base64 = pngData.base64EncodedString()
         let dataURI = "data:image/png;base64,\(base64)"
         return dataURI.count <= maxDataURLLength ? dataURI : nil
+    }
+
+    /// Resolve a configured shortcut without loading a page in WebKit or
+    /// contacting an icon service. Keep HTML discovery on-origin, while a
+    /// site's icon endpoint may redirect to its own HTTPS asset host.
+    func resolveShortcutIcon(for site: URL, completion: @escaping (String?) -> Void) {
+        guard var homepage = URLComponents(url: site, resolvingAgainstBaseURL: false),
+              site.user == nil, site.password == nil,
+              let origin = SiteIdentity.origin(site),
+              let standard = URL(string: origin + "/favicon.ico") else {
+            completion(nil)
+            return
+        }
+        if let cached = cachedIcon(for: site.absoluteString), !Self.isGeneratedFallback(cached),
+           Self.renderableImage(for: cached) != nil {
+            completion(cached)
+            return
+        }
+        homepage.path = "/"
+        homepage.query = nil
+        homepage.fragment = nil
+        lock.lock()
+        if let retryAt = shortcutMisses[origin], retryAt > ProcessInfo.processInfo.systemUptime {
+            lock.unlock()
+            completion(nil)
+            return
+        }
+        if shortcutLookups[origin] != nil {
+            shortcutLookups[origin]?.append(completion)
+            lock.unlock()
+            return
+        }
+        shortcutLookups[origin] = [completion]
+        lock.unlock()
+
+        let finish: (String?) -> Void = { [weak self] icon in
+            guard let self else { return }
+            self.lock.lock()
+            let waiting = self.shortcutLookups.removeValue(forKey: origin) ?? []
+            if icon == nil {
+                if self.shortcutMisses.count >= Self.maxCacheEntries {
+                    self.shortcutMisses = self.shortcutMisses.filter { $0.value > ProcessInfo.processInfo.systemUptime }
+                    if self.shortcutMisses.count >= Self.maxCacheEntries { self.shortcutMisses.removeAll() }
+                }
+                self.shortcutMisses[origin] = ProcessInfo.processInfo.systemUptime + 60
+            }
+            self.lock.unlock()
+            DispatchQueue.main.async { waiting.forEach { $0(icon) } }
+        }
+        fetchFavicon(from: standard, forSiteURL: site) { [weak self] icon in
+            guard let self, icon == nil, let page = homepage.url else {
+                finish(icon)
+                return
+            }
+            var request = URLRequest(url: page, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+            request.setValue("text/html", forHTTPHeaderField: "Accept")
+            self.sameOriginSession.dataTask(with: request) { [weak self] data, response, _ in
+                guard let self, let response = response as? HTTPURLResponse, response.statusCode == 200,
+                      response.mimeType == "text/html", let data,
+                      let declared = Self.declaredIcon(in: data, relativeTo: response.url ?? page),
+                      SiteIdentity.origin(declared) == origin, declared != standard else {
+                    finish(nil)
+                    return
+                }
+                self.fetchFavicon(from: declared, forSiteURL: site, completion: finish)
+            }.resume()
+        }
+    }
+
+    private static func declaredIcon(in data: Data, relativeTo page: URL) -> URL? {
+        let text = String(decoding: data.prefix(65_536), as: UTF8.self)
+        let head = text.range(of: "</head", options: .caseInsensitive).map { String(text[..<$0.lowerBound]) } ?? text
+        let links = #/(?i)<link\s+[^>]*>/#
+        let attribute = #/(?i)\s+([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/#
+        for link in head.matches(of: links) {
+            var rel: Substring?
+            var href: Substring?
+            for field in link.output.matches(of: attribute) {
+                let name = field.output.1.lowercased()
+                let value = field.output.2 ?? field.output.3 ?? field.output.4
+                if name == "rel" { rel = value }
+                if name == "href" { href = value }
+            }
+            guard let rel, rel.lowercased().split(whereSeparator: \.isWhitespace).contains("icon"),
+                  let href, !href.isEmpty,
+                  let candidate = URL(string: href.replacingOccurrences(of: "&amp;", with: "&"), relativeTo: page)?.absoluteURL,
+                  isIconURL(candidate), SiteIdentity.origin(candidate) == SiteIdentity.origin(page) else { continue }
+            return candidate
+        }
+        return nil
     }
 
     /// Fetches an icon with request deduplication and negative caching inside this partition.
