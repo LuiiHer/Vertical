@@ -134,6 +134,7 @@ printf '[EXPORT] Preserved 13 original Vertical branding assets and 10 license/p
     cd "$OUTPUT_DIR"
     python3 -m json.tool Resources/ContentRules.json > /dev/null
     python3 Scripts/check-localization.py
+    python3 Scripts/check-qa-isolation.py
     python3 Scripts/check-sidebar-projection.py
     python3 Scripts/check-security-transports.py
 

@@ -22,3 +22,9 @@ Status: audited on `release/b33-final-prep` (`d2ae5fd`) and **3 remaining non-Re
 | User-confirmed `clearBrowsingData` (cancelled preserves history; confirmed clears matching host history and site cookies via `WKWebsiteDataStore`) | **Covered in `--qa-privacy-native`:** appends `https://example.test/keep`, tests cancelled `history` dialog, confirmed scoped `history` clear, and confirmed scoped `siteData` cookie removal (`!document.cookie.includes('vertical_synthetic=')`). | Exact parity. |
 | 25 unvisited tabs allocate zero `WKWebView`s; wake on demand | **Covered in `--qa-hibernation` (`write` `31/31`, `read` `1/1`)**: root-cause `profile.isQA` fix resolved `read` timeout. | Verified across both two-phase `write` and `read` restarts. |
 | Keychain AutoFill & `WKWebExtension` + native messaging + CRX validation | **Covered in `--qa-native-messaging` (`47/47`), `--qa-space-isolation` (`28/28`), `--qa-cws-direct` (`11/11`).** | Same isolated native messaging & extension stores. |
+
+## Explicit Temporary Root & Anti-Production Guardrails
+
+- QA harnesses, first-run bootstrap checks, and standalone tests are strictly prohibited from calling `BrowserProfile.resolve(...)` with production bundle identifiers or `forceQA: false`, and must never rely on `HOME` / `CFFIXED_USER_HOME` to redirect Foundation storage APIs away from the user's `~/Library`.
+- Isolated QA harnesses must instantiate profiles exclusively via `BrowserProfile.isolatedTemporary(root:...)` and validate directories through `QAIsolationGuard` (enforcing canonical temporary paths, rejecting symlinks anywhere in the path or profile files, and failing closed before any disk I/O).
+- Static regression verification is enforced by `Scripts/check-qa-isolation.py` alongside `Tests/FirstRunIsolationChecks.swift`.

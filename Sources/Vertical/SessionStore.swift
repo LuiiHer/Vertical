@@ -26,8 +26,11 @@ struct SessionStore {
         versioned["version"] = Self.version
         versioned["downloads"] = Self.durableDownloads(document["downloads"])
         let data = try JSONSerialization.data(withJSONObject: versioned)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try VerticalExportService.writeRestrictedAtomic(data: data, to: file)
+        let directory = file.deletingLastPathComponent()
+        try QAIsolationGuard.rejectSymlink(at: directory)
+        try QAIsolationGuard.rejectSymlink(at: file)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try QAIsolationGuard.writeRestrictedAtomic(data: data, to: file)
     }
 
     static let writerQueue = DispatchQueue(label: "com.vertical.sessionPersist", qos: .utility)
@@ -42,8 +45,11 @@ struct SessionStore {
         let data = try JSONSerialization.data(withJSONObject: versioned, options: [.sortedKeys])
         if let last = Self.lastWrite, last.file == file, last.data == data,
            FileManager.default.fileExists(atPath: file.path) { return }
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try VerticalExportService.writeRestrictedAtomic(data: data, to: file)
+        let directory = file.deletingLastPathComponent()
+        try QAIsolationGuard.rejectSymlink(at: directory)
+        try QAIsolationGuard.rejectSymlink(at: file)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try QAIsolationGuard.writeRestrictedAtomic(data: data, to: file)
         Self.lastWrite = (file, data)
     }
 
@@ -99,6 +105,10 @@ enum CrashRecovery {
     static func begin(in directory: URL) -> Bool {
         let fm = FileManager.default
         let marker = directory.appendingPathComponent(markerName)
+        guard (try? QAIsolationGuard.rejectSymlink(at: directory)) != nil,
+              (try? QAIsolationGuard.rejectSymlink(at: marker)) != nil else {
+            return false
+        }
         let didCrash = fm.fileExists(atPath: marker.path)
         let backup = SessionStore(file: directory.appendingPathComponent(backupName))
         if didCrash {
@@ -111,7 +121,7 @@ enum CrashRecovery {
         }
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            try Data().write(to: marker, options: .atomic)
+            try QAIsolationGuard.writeRestrictedAtomic(data: Data(), to: marker)
         } catch {
             NSLog("Vertical: could not write crash marker: %@", error.localizedDescription)
         }
@@ -120,6 +130,10 @@ enum CrashRecovery {
 
     static func markClean(in directory: URL) {
         let marker = directory.appendingPathComponent(markerName)
+        guard (try? QAIsolationGuard.rejectSymlink(at: directory)) != nil,
+              (try? QAIsolationGuard.rejectSymlink(at: marker)) != nil else {
+            return
+        }
         try? FileManager.default.removeItem(at: marker)
     }
 }

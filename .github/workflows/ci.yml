@@ -19,10 +19,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Static checks (projection, localization, security transports, release tools, rule JSON)
+      - name: Static checks (projection, localization, QA isolation, security transports, release tools, rule JSON)
         run: |
           python3 -m json.tool Resources/ContentRules.json > /dev/null
           python3 Scripts/check-localization.py
+          python3 Scripts/check-qa-isolation.py
           python3 Scripts/check-sidebar-projection.py
           python3 Scripts/check-security-transports.py
           python3 -m unittest Tests/check-release-tools.py

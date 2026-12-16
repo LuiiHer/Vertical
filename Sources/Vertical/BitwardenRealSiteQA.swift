@@ -78,9 +78,12 @@ final class BitwardenRealSiteQA: NSObject, NSApplicationDelegate {
         let qaID = UUID()
         let qaRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("vertical-webkit-qa-realsite-\(qaID.uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: qaRoot, withIntermediateDirectories: true)
-
-        let profile = BrowserProfile(qaID: qaID, root: qaRoot, sessionFile: qaRoot.appendingPathComponent("session.json"), websiteStoreID: qaID)
+        guard let profile = try? BrowserProfile.isolatedTemporary(root: qaRoot, identifier: qaID, persistentSession: true, websiteStoreID: qaID),
+              let isolatedRoot = profile.root else {
+            check(false, "QA root failed isolation guard")
+            return
+        }
+        try? FileManager.default.createDirectory(at: isolatedRoot, withIntermediateDirectories: true)
         let dataStore = profile.makeWebsiteStore(privateBrowsing: false)
         WebExtensionHelper.shared.setup(profile: profile, dataStore: dataStore)
 
@@ -319,7 +322,7 @@ final class BitwardenRealSiteQA: NSObject, NSApplicationDelegate {
                let tiff = img.tiffRepresentation,
                let rep = NSBitmapImageRep(data: tiff),
                let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: URL(fileURLWithPath: "/tmp/neon_real_\(target.name).png"))
+                try? png.write(to: isolatedRoot.appendingPathComponent("neon_real_\(target.name).png"))
             }
 
             // Click the inline dropdown suggestion directly below the input (rx, ry + rh/2 + 30) WITHOUT opening any popup!
@@ -336,7 +339,7 @@ final class BitwardenRealSiteQA: NSObject, NSApplicationDelegate {
                let tiff2 = img2.tiffRepresentation,
                let rep2 = NSBitmapImageRep(data: tiff2),
                let png2 = rep2.representation(using: .png, properties: [:]) {
-                try? png2.write(to: URL(fileURLWithPath: "/tmp/neon_real_\(target.name)_after.png"))
+                try? png2.write(to: isolatedRoot.appendingPathComponent("neon_real_\(target.name)_after.png"))
             }
 
             let fillRes = await evalJSON(siteWeb, """
@@ -377,7 +380,7 @@ final class BitwardenRealSiteQA: NSObject, NSApplicationDelegate {
                    let tiffR = imgR.tiffRepresentation,
                    let repR = NSBitmapImageRep(data: tiffR),
                    let pngR = repR.representation(using: .png, properties: [:]) {
-                    try? pngR.write(to: URL(fileURLWithPath: "/tmp/neon_reload_github.png"))
+                    try? pngR.write(to: isolatedRoot.appendingPathComponent("neon_reload_github.png"))
                 }
                 if let d2 = NSEvent.mouseEvent(with: .leftMouseDown, location: dropPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 42, clickCount: 1, pressure: 1.0),
                    let u2 = NSEvent.mouseEvent(with: .leftMouseUp, location: dropPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime + 0.04, windowNumber: window.windowNumber, context: nil, eventNumber: 43, clickCount: 1, pressure: 0.0) {

@@ -191,7 +191,7 @@ final class BrowserTrackingView: NSView {
         super.updateTrackingAreas()
         if let region { removeTrackingArea(region) }
         let tracking = NSTrackingArea(rect: .zero,
-            options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited, .enabledDuringMouseDrag],
+            options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited],
             owner: self, userInfo: nil)
         addTrackingArea(tracking)
         region = tracking
