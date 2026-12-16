@@ -413,6 +413,7 @@ public final class BrowserState {
 
     var preferences: [String: String] = [:]
     var quickAccess: [TabModel] = []
+    var onResolveShortcutIcons: (() -> Void)?
     var favorites: [TabModel] = []
     var favoriteColumns = 0
     var favoriteRows: Int {

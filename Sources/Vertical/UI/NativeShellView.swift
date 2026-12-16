@@ -191,6 +191,7 @@ struct NativeShellView: View {
     private var faviconRail: Bool { state.chromeLayout.usesFaviconRail }
     private var isFloatingRail: Bool { state.chromeLayout == .clearFloatingRail }
     private var isClearFloating: Bool { state.chromeLayout == .clear || state.chromeLayout == .clearFloatingRail }
+    private var floatingSidebarInset: CGFloat { isClearFloating ? 8 : 0 }
     private var clearControlsInSidebar: Bool { clear && (state.preferences["clearControlsLocation"] ?? "sidebar") != "topHover" }
     private var toolbarVisible: Bool { !clear || (!clearControlsInSidebar && (state.clearToolbarVisible || state.isSettingsOpen || state.addressEditing)) }
 
@@ -243,7 +244,7 @@ struct NativeShellView: View {
         let restingSidebarWidth: CGFloat = state.sidebarMode == .hidden ? 0 : state.sidebarMode == .collapsed ? (faviconRail ? ChromeLayout.railWidth(state.preferences["clearRailWidth"]) : 68) : expandedWidth
         let hoverRailWidth = isRailHoverOpen ? expandedWidth : restingSidebarWidth
         let railUsesOwnBackdrop = state.sidebarMode != .expanded && !state.usesNewTabBackdrop
-        let floatingInset: CGFloat = isClearFloating ? 8 : 0
+        let floatingInset = floatingSidebarInset
         let floatingRadius: CGFloat = isClearFloating ? 14 : 0
         let railAnimation: Animation? = reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.94)
 
@@ -537,7 +538,7 @@ struct NativeShellView: View {
     }
 
     private func sidebar(compact: Bool, hover: Bool = false, expandedWidth: CGFloat = 260) -> some View {
-        SidebarView(state: state, compact: compact, railExpanded: hover, expandedWidth: expandedWidth, palette: palette,
+        SidebarView(state: state, compact: compact, railExpanded: hover, expandedWidth: expandedWidth, railEdgeInset: floatingSidebarInset, palette: palette,
                     onSelectSpace: onSelectSpace, onSelectTab: onSelectTab, onCloseTab: onCloseTab,
                     onNewTab: onNewTab, onFavorite: onFavorite, onRemoveFavorite: onRemoveFavorite,
                     onEditSpaces: onEditSpaces, onClearTabs: onClearTabs,
@@ -917,6 +918,7 @@ private struct NewTabView<Search: View>: View {
             return true
         }
         .task { if !entrance { entrance = consumeEntrance() } }
+        .task(id: state.activeSpaceId) { state.onResolveShortcutIcons?() }
     }
 
     private func content(columns: Int) -> some View {
@@ -939,7 +941,8 @@ private struct NewTabView<Search: View>: View {
                     Button { onSubmit(item.url) } label: {
                         VStack(spacing: 8) {
                             Group {
-                                if item.favicon != nil {
+                                if let icon = item.favicon, !LocalFaviconHelper.isGeneratedFallback(icon),
+                                   LocalFaviconHelper.renderableImage(for: icon) != nil {
                                     FaviconImageView(faviconString: item.favicon, url: item.url, size: 20)
                                 } else {
                                     Text(item.title.prefix(1).uppercased())

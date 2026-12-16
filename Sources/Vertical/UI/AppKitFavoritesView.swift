@@ -808,6 +808,18 @@ final class AppKitFavoritesNSView: NSView {
         (activeTiles.count, tilePool.count, preferredHeight, accessibilityChildren()?.count ?? 0, snapshot.insertion)
     }
 
+    func qaGridMargins(in root: NSView, rail: CGRect) -> (left: CGFloat, right: CGFloat)? {
+        guard let clip = enclosingScrollView?.contentView,
+              let first = snapshot.arrangedFavorites.first, let firstFrame = tileFrames[first.id],
+              snapshot.arrangedFavorites.count >= snapshot.columns else { return nil }
+        let last = snapshot.arrangedFavorites[snapshot.columns - 1]
+        guard let lastFrame = tileFrames[last.id] else { return nil }
+        let grid = convert(firstFrame.union(lastFrame), to: root)
+        let viewport = clip.convert(clip.bounds, to: root).intersection(rail)
+        guard grid.minX >= viewport.minX, grid.maxX <= viewport.maxX else { return nil }
+        return (grid.minX - rail.minX, rail.maxX - grid.maxX)
+    }
+
     func qaContextMenu(favoriteID: String) -> NSMenu? {
         guard let fav = snapshot.favorites.first(where: { $0.id == favoriteID }) else { return nil }
         let idx = snapshot.canReorder ? snapshot.favorites.firstIndex(where: { $0.id == favoriteID }) : nil

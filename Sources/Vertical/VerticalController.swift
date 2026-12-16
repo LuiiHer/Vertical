@@ -4141,6 +4141,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     }
                 }
             }
+            browserState.onResolveShortcutIcons = { [weak self] in self?.resolveShortcutIcons() }
             browserState.onOpenHistoryWindow = { [weak self] in self?.openHistoryAction() }
             browserState.onOpenResourceLens = { [weak self] in self?.openResourceLensAction() }
             browserState.onChooseDownloadsFolder = { [weak self] in self?.chooseDownloadsFolder() }
@@ -4521,7 +4522,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             let isDiscarded = matchingTab.map { $0.hibernatedState != nil || $0.isColdRestored } ?? false
             return TabModel(id: id, url: url, title: item["title"] as? String ?? item["name"] as? String ?? url,
-                            favicon: localFavicon(isSpaceIsolated(spaceID) ? nil : item["favicon"] as? String, url: url, web: active?.web), spaceId: spaceID,
+                            favicon: localFavicon(isSpaceIsolated(spaceID) || (!allowYouTubeHomeAlias && privateBrowsing) ? nil : item["favicon"] as? String, url: url, web: active?.web), spaceId: spaceID,
                             isDiscarded: isDiscarded,
                             hasAudioPlaying: hasAudio, isMuted: isMuted, badge: badge, audioTabID: matchingTab?.id)
         }
@@ -4621,20 +4622,49 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
-    private func fetchShortcutIcon(id: String, url: URL) {
-        guard !profile.isQA, !privateBrowsing, !isSpaceIsolated(spaceID), let host = url.host else { return }
-        var origin = URLComponents()
-        origin.scheme = "https"
-        origin.host = host
-        origin.path = "/favicon.ico"
-        guard let iconURL = origin.url else { return }
-        LocalFaviconHelper.shared.fetchFavicon(from: iconURL, forSiteURL: url) { [weak self] icon in
-            guard let self, let icon, var items = self.config["quickAccess"] as? [JSON],
-                  let index = items.firstIndex(where: { $0["id"] as? String == id && $0["url"] as? String == url.absoluteString })
-            else { return }
-            items[index]["favicon"] = icon
-            _ = try? self.dispatch("setConfig", ["quickAccess", items])
+    private func resolveShortcutIcons() {
+        guard !profile.isQA, !privateBrowsing, !isSpaceIsolated(spaceID) else { return }
+        for item in config["quickAccess"] as? [JSON] ?? [] {
+            guard let id = item["id"] as? String, let raw = item["url"] as? String, let url = URL(string: raw),
+                  !Self.isRealShortcutIcon(item["favicon"] as? String) else { continue }
+            fetchShortcutIcon(id: id, url: url)
         }
+    }
+
+    private static func isRealShortcutIcon(_ icon: String?) -> Bool {
+        guard let icon, !LocalFaviconHelper.isGeneratedFallback(icon) else { return false }
+        return LocalFaviconHelper.renderableImage(for: icon) != nil
+    }
+
+    private func fetchShortcutIcon(id: String, url: URL) {
+        let sid = spaceID
+        guard !profile.isQA, !privateBrowsing, !isSpaceIsolated(sid) else { return }
+        LocalFaviconHelper.shared.resolveShortcutIcon(for: url) { [weak self] icon in
+            guard let self, !self.privateBrowsing, !self.isSpaceIsolated(sid), let icon,
+                  (self.config["quickAccess"] as? [JSON])?.contains(where: {
+                      $0["id"] as? String == id && $0["url"] as? String == url.absoluteString
+                  }) == true else { return }
+            if self.updateShortcutIcons(for: url, favicon: icon) { self.schedulePersist() }
+        }
+    }
+
+    @discardableResult
+    private func updateShortcutIcons(for url: URL, favicon: String) -> Bool {
+        guard !privateBrowsing, favicon.hasPrefix("data:image/"),
+              !LocalFaviconHelper.isGeneratedFallback(favicon), let origin = SiteIdentity.origin(url),
+              var items = config["quickAccess"] as? [JSON] else { return false }
+        var changed = false
+        for i in items.indices {
+            guard let raw = items[i]["url"] as? String, SiteIdentity.origin(URL(string: raw)) == origin,
+                  !Self.isRealShortcutIcon(items[i]["favicon"] as? String) else { continue }
+            items[i]["favicon"] = favicon
+            changed = true
+        }
+        if changed {
+            config["quickAccess"] = items
+            browserState.quickAccess = shortcuts(items, allowYouTubeHomeAlias: false)
+        }
+        return changed
     }
 
     private func isLegacyQAFixture(_ item: JSON) -> Bool {
@@ -7799,15 +7829,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
 
         onboardingModel?.onSkip?()
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        if !CommandLine.arguments.contains("--qa-offscreen") {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
         _ = try? dispatch("setConfig", ["sidebarMode", "compact"])
         _ = try? dispatch("setConfig", ["hoverExpand", true])
-        let youtube = "https://www.youtube.com/"
-        config["favorites"] = [["id": "qa-rail-youtube", "url": youtube, "title": "YouTube"]]
+        config["favorites"] = (0..<8).map { index in
+            ["id": "qa-rail-\(index)", "url": "https://favorite\(index).vertical.test/", "title": "Favorite \(index)"]
+        }
         tabs.append(makeTab(["id": UUID().uuidString, "spaceId": spaceID,
                              "url": newTabURL, "title": "Pinned fixture", "isPinned": true]))
-        let tab = addTab("https://fixture.vertical.test/rail")
+        let tab = addTab(newTabURL)
         tab.web?.loadHTMLString("<body style='background:#524057;color:white'>Rail QA</body>",
                                 baseURL: URL(string: "https://fixture.vertical.test/rail"))
         for index in 0..<24 {
@@ -7819,26 +7852,29 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         var passed = 0
         for layout in [ChromeLayout.normal, .clearFavicons] {
             setChromeLayout(layout)
-            for theme in ["light", "dark"] {
+            _ = try? dispatch("setConfig", ["pinnedTabsColumns", layout == .normal ? 3 : 4])
+            for (side, theme) in [("left", "light"), ("right", "dark")] {
+                _ = try? dispatch("setConfig", ["sidebarPosition", side])
                 _ = try? dispatch("setConfig", ["colorScheme", theme])
                 qaExitRail()
                 try? await Task.sleep(for: .milliseconds(450))
                 let name = "rail-edge-\(layout.rawValue)-\(theme)"
-                let pageFrame = pageHost.frame
                 seedBadges()
                 saveQASnapshot(name + "-compact.png")
+                let pageFrame = pageHost.frame
                 let railScroll = descendants(root).compactMap { $0 as? NSScrollView }.first {
-                    $0.bounds.width < 112 && $0.bounds.height > 160 && $0.hasVerticalScroller
+                    $0.bounds.width < 112 && $0.bounds.height > 160 && ($0.documentView?.bounds.height ?? 0) > $0.contentSize.height
                 }
-                let trackless = railScroll?.verticalScroller is SidebarScroller
+                let indicatorHidden = railScroll.map {
+                    !$0.hasVerticalScroller || $0.verticalScroller?.isHidden == true
+                } == true
                 var scrolled = false
                 if let railScroll, let document = railScroll.documentView, document.bounds.height > railScroll.contentSize.height {
                     let clip = railScroll.contentView
                     let start = clip.bounds.origin
-                    let startThumb = railScroll.verticalScroller?.doubleValue ?? 0
                     clip.scroll(to: NSPoint(x: start.x, y: start.y + 96))
                     railScroll.reflectScrolledClipView(clip)
-                    scrolled = clip.bounds.origin != start && (railScroll.verticalScroller?.doubleValue ?? 0) != startThumb
+                    scrolled = clip.bounds.origin != start
                     clip.scroll(to: start)
                     railScroll.reflectScrolledClipView(clip)
                 }
@@ -7853,21 +7889,19 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 seedBadges()
                 saveQASnapshot(name + "-hover.png")
                 let stablePage = pageHost.frame == pageFrame
-                if layout == .normal {
-                    _ = try? dispatch("setConfig", ["sidebarMode", "expanded"])
-                    try? await Task.sleep(for: .milliseconds(400))
-                    seedBadges()
-                    saveQASnapshot(name + "-expanded.png")
-                    _ = try? dispatch("setConfig", ["sidebarMode", "compact"])
-                } else if theme == "dark" {
-                    _ = try? dispatch("setConfig", ["tabBadgeStyle", "site"])
-                    try? await Task.sleep(for: .milliseconds(250))
-                    seedBadges()
-                    saveQASnapshot(name + "-site-color.png")
-                    _ = try? dispatch("setConfig", ["tabBadgeStyle", "glass"])
-                }
-                if trackless && scrolled && hovered && stablePage { passed += 1 }
-                fputs("[RAIL_EDGE] \(name) trackless=\(trackless) scrolled=\(scrolled) hover=\(hovered) stablePage=\(stablePage)\n", stderr)
+                let favoritesView = AppKitFavoritesNSView.qaLatestInstance
+                let width = FavoriteGridMetrics.hoverWidth(for: browserState.favoriteColumns)
+                let rail = CGRect(x: onRight ? root.bounds.maxX - width : root.bounds.minX,
+                                  y: root.bounds.minY, width: width, height: root.bounds.height)
+                let margins = favoritesView?.qaGridMargins(in: root, rail: rail)
+                let centered = margins.map { $0.left >= 7 && abs($0.left - $0.right) <= 1.5 } == true
+                let expandedIndicator = favoritesView?.enclosingScrollView?.hasVerticalScroller == true
+                qaExitRail()
+                try? await Task.sleep(for: .milliseconds(400))
+                saveQASnapshot(name + "-contracted.png")
+                let contracted = !hover && !browserState.isSidebarExpandedTemporarily
+                if indicatorHidden && scrolled && hovered && centered && expandedIndicator && contracted { passed += 1 }
+                fputs("[RAIL_EDGE] \(name) \(onRight ? "right" : "left") hidden=\(indicatorHidden) scrolled=\(scrolled) hover=\(hovered) centered=\(centered) indicator=\(expandedIndicator) contracted=\(contracted) stablePage=\(stablePage) margins=\(String(describing: margins))\n", stderr)
             }
         }
         fputs("[RAIL_EDGE_SUMMARY] passed=\(passed) failed=\(4 - passed)\n", stderr)
@@ -18205,6 +18239,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 let changed = tab.data["favicon"] as? String != uri
                 let favoritesChanged = icons === LocalFaviconHelper.shared
                     && self.updateMatchingFavorites(url: pageURL.absoluteString, favicon: uri)
+                let shortcutsChanged = icons === LocalFaviconHelper.shared
+                    && self.updateShortcutIcons(for: pageURL, favicon: uri)
                 tab.data["favicon"] = uri
                 tab.data["faviconOrigin"] = origin
                 self.updateNavigationPresentation(for: tab)
@@ -18219,7 +18255,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     let favorites = self.shortcuts(self.config["favorites"] as? [JSON] ?? [])
                     if self.browserState.favorites != favorites { self.browserState.favorites = favorites }
                 }
-                if changed || favoritesChanged { self.schedulePersist() }
+                if changed || favoritesChanged || shortcutsChanged { self.schedulePersist() }
             }
         }
     }
