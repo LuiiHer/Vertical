@@ -47,6 +47,7 @@ Built with Swift, AppKit, SwiftUI, and WebKit. No Electron shell. No Vertical ac
 - Native downloads, Find in Page (`⌘F`), PDF viewing, printing (`⌘P`), and Picture-in-Picture (`⇧⌘P`).
 - Local browser migration and credential storage.
 - WebExtensions on macOS 15.4+, including a Chrome Web Store installation flow and tested Bitwarden integration paths.
+- We recommend Bitwarden as an optional password manager. See [Password Management in Vertical](docs/password-management.md).
 - Built-in Vertical Shield (`Resources/ContentRules.json`) and optional GPL-3.0-clean [uBlock Origin Lite](Extensions/uBOL-Redistributable/LICENSE_AUDIT.md) integration.
 
 These are Pre-Alpha development capabilities, not a claim of complete site or extension compatibility. See the [User Guide](USER_GUIDE.md) and [known issues](KNOWN_ISSUES.md).
