@@ -63,8 +63,8 @@ enum TabHibernation: String, CaseIterable {
                 return false;
             }
 
-            function hasContent(el) {
-                if (!el || !el.isConnected) return false;
+            function rawHasText(el) {
+                if (!el) return false;
                 if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
                     return (el.value || '').trim().length > 0;
                 }
@@ -72,6 +72,10 @@ enum TabHibernation: String, CaseIterable {
                     return (el.textContent || '').trim().length > 0;
                 }
                 return true;
+            }
+
+            function hasContent(el) {
+                return Boolean(el && el.isConnected && rawHasText(el));
             }
 
             function track(target) {
@@ -88,7 +92,15 @@ enum TabHibernation: String, CaseIterable {
             for (const event of ['beforeinput', 'input', 'change']) {
                 addEventListener(event, (e) => track(e.target), { capture: true, passive: true });
             }
-            addEventListener('submit', () => { nonTextDirty = false; detachedDirty = false; }, { capture: true, passive: true });
+            addEventListener('submit', (e) => {
+                if (e.defaultPrevented) return;
+                nonTextDirty = false;
+                detachedDirty = false;
+            }, { capture: false, passive: true });
+            addEventListener('reset', () => {
+                nonTextDirty = false;
+                detachedDirty = false;
+            }, { capture: true, passive: true });
 
             globalThis.verticalCanHibernate = () => {
                 try {
@@ -107,7 +119,9 @@ enum TabHibernation: String, CaseIterable {
                         const el = reference.deref();
                         if (!el) { tracked.delete(reference); continue; }
                         if (!el.isConnected) {
-                            detachedDirty = true;
+                            if (rawHasText(el)) {
+                                detachedDirty = true;
+                            }
                             tracked.delete(reference);
                             seen.delete(el);
                         } else if (hasContent(el)) {
