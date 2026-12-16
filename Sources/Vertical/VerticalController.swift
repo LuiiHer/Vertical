@@ -10046,6 +10046,57 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         check(hibernated && first.hibernatedState != nil && row(first)["isDiscarded"] as? Bool == true,
               "WebKit: eligible tab hibernates at 15 min")
         check(formLoaded && second.web != nil && second.hibernatedState == nil, "WebKit: pending form edit stays loaded")
+        _ = try? await second.web?.evaluateJavaScript(
+            "var el = document.querySelector('input'); if (el) { el.remove(); }"
+        )
+        second.idleSince = now - 900
+        checkHibernation(now: now)
+        try? await Task.sleep(for: .milliseconds(350))
+        check(second.web != nil && second.hibernatedState == nil, "WebKit: detached non-empty SPA draft stays protected")
+
+        let spaCleared = addTab(fixture.site.appendingPathComponent("form").absoluteString)
+        let spaClearedLoaded = await wait { spaCleared.web?.title == "form" && spaCleared.web?.isLoading == false }
+        check(spaClearedLoaded, "WebKit: SPA cleared-input fixture loaded")
+        _ = try? await spaCleared.web?.evaluateJavaScript(
+            "var el = document.querySelector('input'); el.dispatchEvent(new Event('input', { bubbles: true })); el.remove();"
+        )
+        activate(added)
+        spaCleared.idleSince = now - 900
+        checkHibernation(now: now)
+        let spaHibernated = await wait { spaCleared.web == nil && spaCleared.hibernatedState != nil }
+        check(spaHibernated, "WebKit: empty and detached SPA input allows hibernation")
+
+        let nonText = addTab(fixture.site.appendingPathComponent("form").absoluteString)
+        let nonTextLoaded = await wait { nonText.web?.title == "form" && nonText.web?.isLoading == false }
+        check(nonTextLoaded, "WebKit: non-text control fixture loaded")
+        _ = try? await nonText.web?.evaluateJavaScript(
+            "var cb = document.createElement('input'); cb.type = 'checkbox'; document.body.appendChild(cb); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true }));"
+        )
+        activate(added)
+        nonText.idleSince = now - 900
+        checkHibernation(now: now)
+        try? await Task.sleep(for: .milliseconds(350))
+        check(nonText.web != nil && nonText.hibernatedState == nil, "WebKit: non-text control change stays protected")
+
+        let preventDefaultForm = addTab(fixture.site.appendingPathComponent("form").absoluteString)
+        let preventDefaultLoaded = await wait { preventDefaultForm.web?.title == "form" && preventDefaultForm.web?.isLoading == false }
+        check(preventDefaultLoaded, "WebKit: preventDefault form fixture loaded")
+        _ = try? await preventDefaultForm.web?.evaluateJavaScript(
+            "var f = document.createElement('form'); var cb = document.createElement('input'); cb.type = 'checkbox'; f.appendChild(cb); document.body.appendChild(f); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); f.addEventListener('submit', (e) => e.preventDefault()); f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));"
+        )
+        activate(added)
+        preventDefaultForm.idleSince = now - 900
+        checkHibernation(now: now)
+        try? await Task.sleep(for: .milliseconds(350))
+        check(preventDefaultForm.web != nil && preventDefaultForm.hibernatedState == nil, "WebKit: preventDefault submit preserves protection")
+        _ = try? await preventDefaultForm.web?.evaluateJavaScript(
+            "var other = document.createElement('form'); document.body.appendChild(other); other.reset(); other.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));"
+        )
+        preventDefaultForm.idleSince = now - 900
+        checkHibernation(now: now)
+        try? await Task.sleep(for: .milliseconds(350))
+        check(preventDefaultForm.web != nil && preventDefaultForm.hibernatedState == nil,
+              "WebKit: an unrelated reset and uncanceled submit do not clear pending controls")
         check(mediaLoaded && media.web != nil && media.hibernatedState == nil, "WebKit: media document stays loaded")
         let generation = first.navigationGeneration
         activate(first)
