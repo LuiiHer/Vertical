@@ -877,6 +877,16 @@ struct SettingsView: View {
 
             cardContainer {
                 VStack(alignment: .leading, spacing: 10) {
+                    settingsRow(tr("Canal de actualizaciones")) {
+                        Text(state.isUpdateFeedConfigured ? tr("HTTPS + EdDSA activo") : tr("Manual (Pre-Alpha)"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(state.isUpdateFeedConfigured ? Color.green : palette.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(Capsule())
+                    }
+
                     settingsRow(tr("Actualizaciones")) {
                         Button(tr("Buscar actualizaciones…")) {
                             state.onCheckForUpdates?()
