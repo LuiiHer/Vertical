@@ -4,7 +4,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 
 ## Release & distribution status (`0.1.0` public source vs binary DMG)
 
-[Build 45](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) is the current public Apple silicon DMG. It is ad hoc signed and not notarized. B46 is signed and notarized locally. See [installation](INSTALLATION.md) for the current download and macOS requirements.
+[Build 47](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build47) is the current public Apple silicon DMG (Developer ID signed and notarized). See [installation](INSTALLATION.md) for the current download and macOS requirements.
 
 | Area | Current evidence & open items |
 | --- | --- |
@@ -17,7 +17,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 | Source provenance & uBOL GPL compliance | `Extensions/uBOL-Redistributable` provides a GPL-3.0-clean 42-ruleset uBOL build (`--with-redistributable-ubol`, excluding 9 license-incompatible or unverified regional lists; see [LICENSE_AUDIT.md](Extensions/uBOL-Redistributable/LICENSE_AUDIT.md)). The full 51-ruleset upstream Safari archive `2026.1127.1828` (`d5d316ca...`, `Extensions/uBOL-Stock/build-stock.sh`) lacks committed filter-input snapshots and is excluded from public redistribution; clean offline source exports (`--without-ubol`) omit compiled uBOL binaries. |
 | Curated export exclusions | The curated public source export (`Scripts/release/export-clean-source.sh`) excludes private security report `docs/security-prelaunch-audit.md`, legacy `ui/` (36 React/Arc blobs), third-party `Resources/SiteIcons/` (6 brand PNGs), and unused experimental `docs/webkit-dnr-initiator-port.patch`. Vertical's own 13 icon/logo assets (`Resources/AppIcon.icns`, `Resources/AppIcons/*`, `Resources/NewTabLogos/*`) are retained with `TRADEMARK.md`. |
 | Public Git history hygiene & destination | Full private development history stays private in `LuiiHer/vertical-webkit` (never rewrite or force-push). Curated history-free source snapshots target `LuiiHer/Vertical`. |
-| Distribution | The public Sparkle feed offers B45. In isolated QA, Sparkle installed the Developer ID B46 candidate over an ad hoc B45 copy using a signed loopback feed. The B46 transition over HTTPS and first launch from a downloaded B46 DMG remain unverified. |
+| Distribution | The public Sparkle feed offers B47 (Developer ID signed and notarized, with EdDSA-signed enclosure and feed). Previous isolated QA validated Developer ID updates over an ad hoc B45 copy on a signed loopback feed; live HTTPS end-to-end Sparkle upgrade and first launch from a downloaded B47 DMG remain to be confirmed by users. |
 
 ## Other limitations
 
