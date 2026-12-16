@@ -5,15 +5,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Wed, 16 Dec 2026 01:52:09 -0400</pubDate>
-            <sparkle:version>44</sparkle:version>
+            <pubDate>Wed, 16 Dec 2026 11:31:29 -0400</pubDate>
+            <sparkle:version>45</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build44/Vertical-0.1.0-b44.zip" length="18939141" type="application/octet-stream" sparkle:edSignature="7Hq3qnWPVPkyKoqVUMEsDFQVlpji4xxyyXFyUVDhSvUqhkIZHdkd9kWFaIjv+t6ZeThy+Cr13pnWVBRRBiZEDA=="></enclosure>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build45/Vertical-0.1.0-b45.zip" length="18956592" type="application/octet-stream" sparkle:edSignature="PrZ6oYWc+CffrruMCNnZR2ADk7oWBovT//PPLQj0ze/l0OFpOhgxATT1lgPOTZwUMKYpZBvv0ZsJzeauwBYrCQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jnos0H5qHf+PNtc9PNdMAhLwiGO3zUuIxFgsajsd9nMyFvK9jfDJxeXDKvvkyNhL/sAMXojCmvMl8YVV0AVKAA==
+edSignature: EPlAU0WFZBDQAxW/bqKh5W/8ZsRINauLTcqEvfSBYV9lJ1WZnkTB5njwlpT6xNt5p9uvXVd7MpJ3+6MGLBtnAw==
 length: 1133
 -->
