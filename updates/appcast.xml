@@ -5,15 +5,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Wed, 16 Dec 2026 11:31:29 -0400</pubDate>
-            <sparkle:version>45</sparkle:version>
+            <pubDate>Wed, 16 Dec 2026 15:20:41 -0400</pubDate>
+            <sparkle:version>47</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build45/Vertical-0.1.0-b45.zip" length="18956592" type="application/octet-stream" sparkle:edSignature="PrZ6oYWc+CffrruMCNnZR2ADk7oWBovT//PPLQj0ze/l0OFpOhgxATT1lgPOTZwUMKYpZBvv0ZsJzeauwBYrCQ=="></enclosure>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 (Build 47)</h2>
+<ul>
+  <li><strong>QA profile isolation &amp; first-run boundaries:</strong> Enforced fail-closed QA profile isolation and first-run storage boundaries so isolated QA runners never read or mutate user profiles, history, sessions, or export paths.</li>
+  <li><strong>UI &amp; YouTube Shield performance:</strong> Reduced static drag/hover overhead, tightened compositor masking and hibernation cleanup, and eliminated YouTube Shield observer churn.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build47/Vertical-0.1.0-build47-arm64.zip" length="19507071" type="application/octet-stream" sparkle:edSignature="ntpVnohz/kZSIGdz+85PId8QufQqD0RlPBenhDV+jaGLXnKeDbTtGiUvz1oWlB5GwPCyl4Fm4N2YWrULmYOzAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EPlAU0WFZBDQAxW/bqKh5W/8ZsRINauLTcqEvfSBYV9lJ1WZnkTB5njwlpT6xNt5p9uvXVd7MpJ3+6MGLBtnAw==
-length: 1133
+edSignature: +8nXU8fS/gg+ziCxCfd/EbgNecFauKC1SafreCjW/sTAGHICfobEX6CjumA7Oy9uAaP53u1YPj/y6pGJFd5zCw==
+length: 1699
 -->
