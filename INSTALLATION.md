@@ -2,7 +2,7 @@
 
 ## Release status (Pre-Alpha `0.1.0`)
 
-Vertical is in **Pre-Alpha** development. The source is public and [build 41 is available as an Apple silicon DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build41) for manual installation. The DMG is ad-hoc signed and not notarized.
+Vertical is in **Pre-Alpha** development. The source is public and [build 43 is available as an Apple silicon DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build43) for manual installation. The DMG is ad-hoc signed and not notarized.
 
 > Do not use Pre-Alpha builds for critical workflows without keeping regular backups and an alternative browser.
 
@@ -10,7 +10,7 @@ Vertical is in **Pre-Alpha** development. The source is public and [build 41 is 
 
 The maintainer opened the public B40 download on one Mac after an initial Gatekeeper block, using the per-app exception in System Settings. B41 first launch from the public download is unverified.
 
-1. In Safari, open the [build 41 prerelease](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build41) and select **Vertical-0.1.0-build41-arm64.dmg** under **Assets**. GitHub sign-in is not required. The prerelease includes `SHA256SUMS` for optional integrity verification.
+1. In Safari, open the [build 43 release](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build43) and select **Vertical-0.1.0-build43-arm64.dmg** under **Assets**. GitHub sign-in is not required. The release includes `SHA256SUMS` for optional integrity verification.
 2. Mount the DMG and open **Read Me.rtf** for the installation and Gatekeeper steps. Copy **Vertical** to **Applications**, and open that copy from Finder.
 3. If macOS warns that it cannot verify the developer, confirm that the file came from the official release. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway**, if offered. This creates an exception for that copy of Vertical. Leave Gatekeeper enabled. Stop if macOS reports damage or malware, or if the exception is unavailable. [Apple’s official instructions](https://support.apple.com/en-us/102445).
 
@@ -25,7 +25,7 @@ The maintainer opened the public B40 download on one Mac after an initial Gateke
 
 ## Updates (Sparkle)
 
-Build 41 includes [Sparkle](https://sparkle-project.org/) 2.9.6 with no update feed configured. Install updates manually from the official release page. Automatic updates remain unavailable.
+Install Build 43 manually from the DMG if you are on Build 41 or a Build 42 without an update feed. Public Build 43 uses [Sparkle](https://sparkle-project.org/) 2.9.6 for future public updates. Use **Vertical → Check for Updates…**. Apple Development-signed local builds should use a separate channel with compatible signatures or continue updating manually.
 
 ## Build from source
 

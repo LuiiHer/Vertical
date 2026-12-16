@@ -17,7 +17,7 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
   - Before Sparkle relaunches for an update, `UpdateManager.updaterWillRelaunchApplication` synchronously flushes `VerticalController` session state (`persist()` + `persistQueue.sync`) so tabs, Spaces, history, extensions, and preferences survive intact.
 
 ## 3. Free HTTPS Hosting & Versioned URLs
-- **Stable Appcast Feed URL (Owner-Controlled)**: `https://luiiher.github.io/Vertical/updates/appcast.xml` served over HTTPS via GitHub Pages on `LuiiHer/Vertical` (`has_pages` remains disabled until B42/feed activation is approved).
+- **Stable Appcast Feed URL (Owner-Controlled)**: `https://luiiher.github.io/Vertical/updates/appcast.xml` served over HTTPS via GitHub Pages on `LuiiHer/Vertical` (HTTPS enforced; publish the appcast only after its enclosure is downloadable).
 - **Versioned Enclosure URLs (No `/latest/download`)**:
   `https://github.com/LuiiHer/Vertical/releases/download/v<X.Y.Z>-build<N>/Vertical-<X.Y.Z>-b<N>.zip`
   Using explicit versioned release tags prevents `/latest/download` redirect drift across pre-releases, staged rollouts, and rollbacks.
@@ -33,10 +33,10 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
 
 ## 5. Ad-Hoc Sparkle Behavior, Keychain ACLs & Developer ID Transition
 - **Ad-Hoc Self-Updates Work via EdDSA (`SUUpdateValidator.m`)**: In Sparkle 2.9.6 (`validateUpdateForHost`), validation requires `passedDSACheck || passedCodeSigning`. When both the installed app and the update carry the same `SUPublicEDKey` and the archive passes EdDSA verification (`passedDSACheck == YES`), Sparkle only verifies the new bundle's own signature integrity (`codeSignatureIsValidAtBundleURL:`), allowing **ad-hoc → ad-hoc** and **ad-hoc → Developer ID** updates without matching `cdhash`.
-- **Keychain / Bitwarden Continuity Distinction**: Ad-hoc signatures pin macOS Designated Requirements to the binary's `cdhash`. After an ad-hoc update replaces the binary, macOS Keychain ACLs (and Bitwarden/passkey prompts tied to Keychain access) may prompt once for the new binary's `cdhash`. This is a Keychain ACL consequence of ad-hoc signing—not a Sparkle updater failure—and disappears once builds are signed with a stable Apple Developer ID Team ID.
-- **Fallback / Manual Upgrade from B41 (and unconfigured B42)**: Because B41 shipped with `SUFeedURL` and `SUPublicEDKey` omitted, users on B41 install B42 (or the first feed-enabled build) manually once via DMG/ZIP. Once on a feed-enabled build with `SUPublicEDKey = KzkeHktZ97BZ1Ikbo9ncKVkBNwC30EqnKIlMAAvg7/U=`, `B43+` updates deliver automatically via Sparkle.
+- **Keep signature channels separate**: A valid EdDSA signature alone does not guarantee continuity of the macOS designated requirement. Keep Apple Development-signed builds off the public ad-hoc feed. Verify the designated requirement and test Keychain-dependent behavior on the specific transition before claiming continuity.
+- **Manual upgrade from B41 or an unconfigured B42**: Install the first feed-enabled public build from the DMG. Subsequent public updates use Sparkle once a newer signed archive is available.
 
-## 6. Ordered Release Flow (B42 / B43+)
+## 6. Ordered Release Flow
 1. **Bump monotonic build**: Choose `N > current CFBundleVersion` with numeric `X.Y.Z`.
 2. **Verify public EdDSA key**: Read `generate_keys --account com.vertical.webkit.production -p` (confirm `KzkeHktZ97BZ1Ikbo9ncKVkBNwC30EqnKIlMAAvg7/U=`).
 3. **Build Release app** (with stable HTTPS feed & production public key):
@@ -46,15 +46,16 @@ The [Pre-Alpha Build 41 DMG](https://github.com/LuiiHer/Vertical/releases/tag/v0
      --public-ed-key "KzkeHktZ97BZ1Ikbo9ncKVkBNwC30EqnKIlMAAvg7/U="
    ```
 4. **Signing & Packaging**:
-   - *Ad-hoc Pre-Alpha*: package stapled/signed `.app` into `Vertical-X.Y.Z-bN.zip` (`ditto -c -k --sequesterRsrc --keepParent`) and optional DMG (`./Scripts/release/create-dmg.sh --app "build/Vertical Alpha Native.app"`).
+   - *Ad-hoc Pre-Alpha*: package the ad-hoc-signed `.app` into `Vertical-X.Y.Z-bN.zip` (`ditto -c -k --sequesterRsrc --keepParent`) and optional DMG (`./Scripts/release/create-dmg.sh --app "build/Vertical Alpha Native.app"`).
    - *Developer ID (once available)*: run `./Scripts/release/sign-and-notarize.sh` and `./Scripts/release/create-dmg.sh` with `Developer ID Application` + `notarytool`, and verify Gatekeeper (`spctl -a -vv`).
-5. **Generate signed Appcast**:
+5. **Generate the appcast and sign its XML**: Put only Sparkle update ZIPs and their release notes in the archive directory. The generator signs each enclosure.
    ```bash
    ./Scripts/release/prepare-appcast.sh \
      --archives-dir "build/release" \
      --ed-key-account com.vertical.webkit.production \
      --download-prefix "https://github.com/LuiiHer/Vertical/releases/download/vX.Y.Z-buildN/"
    ```
+   Use Sparkle’s `sign_update --account com.vertical.webkit.production appcast.xml` to sign the feed itself. Verify the signed XML after staging and again after deployment. The build embeds the production public key for archive verification.
 6. **Pre-publication validation**: Verify `sign_update --verify` passes on the archive and rejects a 1-byte tampered copy, then test HTTPS download, GUI update, relaunch, version bump, and session/Spaces/preferences/history/extensions/Keychain continuity.
 7. **Publish in order**: Upload the DMG and Sparkle `.zip` to GitHub Release `vX.Y.Z-buildN` first, verify the enclosure URL returns HTTP 200, and only then update `appcast.xml` at `https://luiiher.github.io/Vertical/updates/appcast.xml`.
 
