@@ -2,6 +2,12 @@
 
 Notable changes are recorded here. Development candidates are not public releases.
 
+## Pre-Alpha 0.1.0 (B47)
+
+### Fixed & Hardened
+- **QA profile isolation & first-run boundaries (`QAIsolationGuard.swift`, `Scripts/check-qa-isolation.py`, `Tests/FirstRunIsolationChecks.swift`):** Enforced fail-closed QA profile isolation and first-run storage boundaries so isolated QA runners never read or mutate user profiles, history, sessions, or export paths.
+- **UI & YouTube Shield performance (`NativeShellView.swift`, `VerticalController.swift`, `VerticalShieldEngine.swift`, `Tests/check-youtube-perf-static.py`):** Reduced static drag/hover overhead, tightened compositor masking and hibernation cleanup, and eliminated YouTube Shield observer churn.
+
 ## Historical notes — Pre-Alpha 0.1.0 (B40)
 
 ### Integrated & Fixed
