@@ -20,6 +20,7 @@ EOF
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+source "$SCRIPT_DIR/notary-submission.sh"
 
 app_path="$REPO_ROOT/build/Vertical Alpha Native.app"
 identity="${DEVELOPER_ID_APPLICATION:-}"
@@ -115,9 +116,14 @@ fi
 if [ "$skip_notarize" -eq 0 ]; then
     submission="$zip_stage/submission.zip"
     run_cmd ditto -c -k --sequesterRsrc --keepParent "$app_path" "$submission"
-    run_cmd xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" --wait
+    if [ "$dry_run" -eq 1 ]; then
+        run_cmd xcrun notarytool submit "$submission" --keychain-profile "$notary_profile" --wait --output-format json
+    else
+        submit_for_notarization "$submission" "$notary_profile"
+    fi
     run_cmd xcrun stapler staple "$app_path"
     run_cmd xcrun stapler validate "$app_path"
+    run_cmd codesign --verify --deep --strict "$app_path"
     run_cmd spctl --assess --type execute --verbose=4 "$app_path"
 fi
 run_cmd ditto -c -k --sequesterRsrc --keepParent "$app_path" "$zip_stage/$zip_name"
