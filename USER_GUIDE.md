@@ -131,6 +131,7 @@ Most navigation, tab, and window shortcuts can be viewed and customized in **Set
 - **Built-in Vertical Shield:** Vertical includes a built-in 40-rule `OfflineContentRules` list (`Resources/ContentRules.json`) that works offline without external downloads. Toggle Shield per site or globally in **Settings → Privacy and Shield**.
 - **uBlock Origin Lite (optional):** Source builds with `--with-redistributable-ubol` include a **GPL-3.0-clean** 42-ruleset build of uBlock Origin Lite covering core ads, trackers, annoyances, and YouTube rules. Clean offline source builds (`--without-ubol`) omit uBOL and rely on built-in Shield.
 - **WebExtensions (macOS 15.4+):** Manage extensions in **Settings → Passwords and Extensions**, including Chrome Web Store installation flows and Bitwarden support. Compatibility varies by extension API.
+- **Password management:** We recommend Bitwarden as an optional extension. See [Password Management in Vertical](docs/password-management.md) for installation, migration, and manual autofill.
 
 ---
 
