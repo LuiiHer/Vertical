@@ -22,7 +22,7 @@ struct FirstRunIsolationChecks {
         }
     }
 
-    static func main() {
+    static func main() async {
         let fm = FileManager.default
         let rawSuiteRoot = fm.temporaryDirectory
             .appendingPathComponent("vertical-first-run-checks-\(UUID().uuidString)", isDirectory: true)
@@ -190,13 +190,11 @@ struct FirstRunIsolationChecks {
         precondition(!fm.fileExists(atPath: firstRunDir.appendingPathComponent("running").path))
 
         let history = HistoryStore(directory: firstRunDir)
-        let sem = DispatchSemaphore(value: 0)
-        var initialHistoryCount = -1
-        history.query(search: "", limit: 50, offset: 0) { records in
-            initialHistoryCount = records.count
-            sem.signal()
+        let initialHistoryCount: Int = await withCheckedContinuation { continuation in
+            history.query(search: "", limit: 50, offset: 0) { records in
+                continuation.resume(returning: records.count)
+            }
         }
-        _ = sem.wait(timeout: .now() + 5)
         precondition(initialHistoryCount == 0)
 
         print("PASS first-run isolation: explicit temp root, fail-closed before IO, canonical paths, symlink rejection, and clean bootstrap")
