@@ -329,7 +329,8 @@ enum NativeMessagingHostManifestLocator {
               let code = staticCode else {
             return false
         }
-        guard SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), nil) == errSecSuccess else {
+        let strictFlags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
+        guard SecStaticCodeCheckValidity(code, strictFlags, nil) == errSecSuccess else {
             return false
         }
         var infoRef: CFDictionary?

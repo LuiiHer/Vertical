@@ -1832,6 +1832,11 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
             return
         }
         #endif
+        if let requestedURL = configuration.url,
+           !Self.isPermittedExtensionTabURL(requestedURL, for: extensionContext) {
+            completionHandler(nil, NSError(domain: "WebExtensionHelper", code: 403, userInfo: [NSLocalizedDescriptionKey: "URL scheme not permitted"]))
+            return
+        }
         let urlStr = configuration.url?.absoluteString ?? "vertical://newtab"
         let targetSpaceID = win.spaceIDForExtensionScope(scope)
         let tab = win.addTabFromExtension(urlStr, pinned: configuration.shouldBePinned, spaceID: targetSpaceID)
@@ -1904,13 +1909,29 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
             completionHandler(nil, NSError(domain: "WebExtensionHelper", code: 403, userInfo: [NSLocalizedDescriptionKey: tr("No se pudo abrir la ventana emergente de la extensión.")]))
             return
         }
+        let allowedWindowURLs = configuration.tabURLs.filter {
+            Self.isPermittedExtensionTabURL($0, for: extensionContext)
+        }
         let win = VerticalController.openExtensionWindow(
-            urls: configuration.tabURLs,
+            urls: allowedWindowURLs,
             frame: configuration.frame,
             shouldBeFocused: configuration.shouldBeFocused,
             shouldBePrivate: configuration.shouldBePrivate
         )
         completionHandler(win, nil)
+    }
+
+    private static func isPermittedExtensionTabURL(_ url: URL, for context: WKWebExtensionContext) -> Bool {
+        if url.absoluteString == "vertical://newtab" { return true }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == context.baseURL.scheme?.lowercased(),
+           url.host?.lowercased() == context.baseURL.host?.lowercased(),
+           url.user == nil, url.password == nil {
+            return true
+        }
+        return (scheme == "http" || scheme == "https")
+            && url.host?.isEmpty == false
+            && url.user == nil && url.password == nil
     }
 
     func webExtensionController(_ controller: WKWebExtensionController,
