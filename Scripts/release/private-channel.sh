@@ -98,18 +98,6 @@ if [ "$dry_run" -eq 1 ]; then
     exit 0
 fi
 
-sign_tool=""
-for candidate in \
-    "$REPO_ROOT/.build/artifacts/sparkle/Sparkle/bin/sign_update" \
-    "$REPO_ROOT/.build-isolated/artifacts/sparkle/Sparkle/bin/sign_update"
-do
-    if [ -x "$candidate" ]; then
-        sign_tool="$candidate"
-        break
-    fi
-done
-[ -n "$sign_tool" ] || { echo "Error: Sparkle sign_update binary not found." >&2; exit 1; }
-
 shopt -s nullglob
 zips=("$archives_dir"/*.zip)
 shopt -u nullglob
@@ -167,6 +155,18 @@ for zip_file in "${zips[@]}"; do
         cp "$notes_html" "$channel_dir/${base%.zip}.html"
     fi
 done
+
+sign_tool=""
+for candidate in \
+    "$REPO_ROOT/.build/artifacts/sparkle/Sparkle/bin/sign_update" \
+    "$REPO_ROOT/.build-isolated/artifacts/sparkle/Sparkle/bin/sign_update"
+do
+    if [ -x "$candidate" ]; then
+        sign_tool="$candidate"
+        break
+    fi
+done
+[ -n "$sign_tool" ] || { echo "Error: Sparkle sign_update binary not found." >&2; exit 1; }
 
 key_args=()
 [ -n "$ed_key_account" ] && key_args=(--ed-key-account "$ed_key_account")

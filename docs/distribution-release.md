@@ -1,6 +1,6 @@
 # Vertical macOS Distribution & Updates Guide
 
-[Build 47](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build47) (`0.1.0`, `CFBundleVersion = 47`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) remains pointed at B47. Build 48 (`CFBundleVersion = 48`) is local development work (Sparkle UX verification and opt-in private local channel); no B48 public release or feed update is published. See [installation](../INSTALLATION.md) for the public download.
+[Build 48](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build48) (`0.1.0`, `CFBundleVersion = 48`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) serves Build 48. The opt-in private local channel remains available for isolated local testing without affecting the public feed. See [installation](../INSTALLATION.md) for the public download.
 
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).

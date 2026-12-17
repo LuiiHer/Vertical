@@ -92,7 +92,12 @@ do
         break
     fi
 done
-[ -n "$gen_tool" ] || { echo "Error: Sparkle generate_appcast binary not found (run swift package resolve first)." >&2; exit 1; }
+if [ "$dry_run" -eq 0 ]; then
+    [ -n "$gen_tool" ] || { echo "Error: Sparkle generate_appcast binary not found (run swift package resolve first)." >&2; exit 1; }
+else
+    [ -n "$gen_tool" ] || gen_tool="generate_appcast"
+    [ -n "$sign_tool" ] || sign_tool="sign_update"
+fi
 
 args=(--download-url-prefix "$download_prefix" -o "$output_xml")
 if [ -n "$ed_key_account" ]; then
