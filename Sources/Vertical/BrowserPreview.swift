@@ -465,6 +465,7 @@ final class BrowserPreview: NSObject, NSPopoverDelegate, NSTextFieldDelegate {
     private(set) var dimView: NSView?
     private var promoting = false
     private var handingOffToFloat = false
+    private var didNotifyClosed = false
     private var observations: [NSKeyValueObservation] = []
 
     init(web: WKWebView, url: URL, spaceID: String = "") {
@@ -862,6 +863,14 @@ final class BrowserPreview: NSObject, NSPopoverDelegate, NSTextFieldDelegate {
         close()
     }
 
+    private func notifyClosedOnce() {
+        guard !didNotifyClosed else { return }
+        didNotifyClosed = true
+        let callback = closed
+        closed = nil
+        callback?()
+    }
+
     @objc func close() {
         observations.forEach { $0.invalidate() }
         observations.removeAll()
@@ -873,11 +882,13 @@ final class BrowserPreview: NSObject, NSPopoverDelegate, NSTextFieldDelegate {
         promote = nil
         openInFloat = nil
         onNavigateRaw = nil
+        onPageInteraction = nil
+        notifyClosedOnce()
     }
 
     func popoverDidClose(_ notification: Notification) {
         removeDimOverlay()
-        closed?()
+        notifyClosedOnce()
     }
 
     var shouldDiscard: Bool { !promoting && !handingOffToFloat }

@@ -107,6 +107,8 @@ enum PasswordCSVHelper {
         guard let url = URL(string: candidate),
               let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme),
+              url.user == nil,
+              url.password == nil,
               let host = url.host, !host.isEmpty else {
             return nil
         }
@@ -123,11 +125,27 @@ enum PasswordCSVHelper {
         return value
     }
 
+    /// Neutralizes spreadsheet formula triggers on exported metadata cells while keeping passwords verbatim.
+    static func escapeCSVMetadataField(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        let formulaPrefixes: [Character] = ["=", "+", "-", "@", "\t", "\r"]
+        if let first = value.first, formulaPrefixes.contains(first) ||
+            (trimmed.first.map { formulaPrefixes.contains($0) } == true) {
+            return escapeCSVField("'" + value)
+        }
+        return escapeCSVField(value)
+    }
+
     static func serializeCSV(_ entries: [(origin: String, username: String, password: String)]) -> String {
         var lines = ["name,url,username,password"]
         for entry in entries {
             let name = URL(string: entry.origin)?.host ?? entry.origin
-            let row = [name, entry.origin, entry.username, entry.password].map(escapeCSVField).joined(separator: ",")
+            let row = [
+                escapeCSVMetadataField(name),
+                escapeCSVMetadataField(entry.origin),
+                escapeCSVMetadataField(entry.username),
+                escapeCSVField(entry.password)
+            ].joined(separator: ",")
             lines.append(row)
         }
         return lines.joined(separator: "\n") + "\n"

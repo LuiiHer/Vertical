@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Creates a deterministic, locally adapted copy of an already-verified Chrome MV3 extension
+/// Creates a deterministic, locally adapted copy of an already-verified Chrome MV2/MV3 extension
 /// inside the extension's own staging directory, preserving the original CRX3 archive intact.
 ///
 /// Attribution (MIT License):
@@ -14,7 +14,7 @@ import Security
 /// `driceroland/Search` (`Sources/Search/ExtensionShims.swift` & `ExtensionSocket.swift`,
 /// commits `e1e383f3051dbe55fa7c9210570a8528f28d5e47` and `cc88ef4a4f193b992805524102d5b95a5c0812ce`), Copyright (c) driceroland.
 enum ExtensionAdaptationLayer {
-    static let adaptationVersion = 6
+    static let adaptationVersion = 7
     static let compatScriptFilename = "vertical-ext-compat.js"
     static let frameCompatScriptFilename = "vertical-ext-frame-compat.js"
     static let manifestFilename = "adaptation-manifest.json"
@@ -137,19 +137,19 @@ enum ExtensionAdaptationLayer {
         return UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
 
-    static func compatPreludeJS(channelToken: String) -> String {
-        return """
+    static func compatPreludeJS(channelToken: String, includeEndMarker: Bool = true) -> String {
+        let core = """
         /* VERTICAL_EXT_COMPAT_START */
-        /* Vertical Extension Compatibility Prelude v5 (MIT patterns from driceroland/Search) */
+        /* Vertical Extension Compatibility Prelude v7 (MIT patterns from driceroland/Search) */
         (function (root) {
           "use strict";
-          if (!root || root.__verticalExtCompatVersion === 6) return;
+          if (!root || root.__verticalExtCompatVersion === 7) return;
           try {
             var loc = root.location && root.location.protocol;
             if (loc !== "webkit-extension:" && loc !== "chrome-extension:" && loc !== "moz-extension:") return;
           } catch (_) { return; }
           Object.defineProperty(root, "__verticalExtCompatApplied", { value: true, configurable: true });
-          Object.defineProperty(root, "__verticalExtCompatVersion", { value: 6, configurable: false });
+          Object.defineProperty(root, "__verticalExtCompatVersion", { value: 7, configurable: false });
 
           if (typeof Symbol === "function") {
             if (!Symbol.dispose) {
@@ -260,20 +260,33 @@ enum ExtensionAdaptationLayer {
           }
 
           var runtime = ext.runtime;
+          var manifest = {};
+          try { if (runtime && typeof runtime.getManifest === "function") manifest = runtime.getManifest() || {}; } catch (_) {}
           var isWorker = typeof root.document === "undefined";
+          var isBgPage = false;
+          if (!isWorker && root.location) {
+            try {
+              var bgObj = manifest.background;
+              if (bgObj && typeof bgObj.page === "string" && bgObj.page) {
+                var bgPath = new URL(bgObj.page, root.location.origin + "/").pathname;
+                if (root.location.pathname === bgPath) isBgPage = true;
+              } else if (bgObj && Array.isArray(bgObj.scripts) && bgObj.scripts.length > 0) {
+                if (root.location.pathname === "/_generated_background_page.html") isBgPage = true;
+              }
+            } catch (_) {}
+          }
+          var isBackgroundContext = isWorker || isBgPage;
           var isEmbedded = false;
           if (!isWorker) {
             try { isEmbedded = root.self !== root.top; } catch (_) { isEmbedded = true; }
           }
-          var manifest = {};
-          try { if (runtime && typeof runtime.getManifest === "function") manifest = runtime.getManifest() || {}; } catch (_) {}
 
           // 0a. Fresh-install chrome.runtime.onInstalled delivery for WKWebExtension.
           // WebKit's WKWebExtensionController.load(context) does not synthesize onInstalled({reason:"install"}),
           // so extensions like Bitwarden never run their native first-install initialization (e.g. default inlineMenuVisibility).
           // Strictly one-shot: only fires on genuinely fresh storage with no prior user/account/setting keys,
           // never overrides explicit user choices, and yields if WebKit fires onInstalled natively.
-          if (isWorker && runtime && runtime.onInstalled && typeof runtime.onInstalled.addListener === "function" && ext.storage && ext.storage.local) {
+          if (isBackgroundContext && runtime && runtime.onInstalled && typeof runtime.onInstalled.addListener === "function" && ext.storage && ext.storage.local) {
             try {
               var oiEv = runtime.onInstalled;
               var origOiAdd = oiEv.addListener.bind(oiEv);
@@ -517,18 +530,18 @@ enum ExtensionAdaptationLayer {
           // WebKit drops storage.onChanged for pages at default_popup when hosted outside its native action popover.
           if (!isEmbedded && typeof root.BroadcastChannel === "function" && ext.storage && ownBase) {
             try {
-              var actionObj = manifest.action || manifest.browser_action || {};
+              var actionObj = manifest.action || manifest.browser_action || manifest.page_action || {};
               var popupPath = null;
               if (typeof actionObj.default_popup === "string" && actionObj.default_popup) {
                 popupPath = new URL(actionObj.default_popup, root.location.origin + "/").pathname;
               }
               if (popupPath) {
                 var storageRelay = new root.BroadcastChannel("vertical-ext-storage-" + CHANNEL_TOKEN);
-                if (isWorker && ext.storage.onChanged && typeof ext.storage.onChanged.addListener === "function") {
+                if (isBackgroundContext && ext.storage.onChanged && typeof ext.storage.onChanged.addListener === "function") {
                   ext.storage.onChanged.addListener(function (changes, area) {
                     try { storageRelay.postMessage({ t: CHANNEL_TOKEN, from: "w", changes: changes, area: area, at: Date.now() }); } catch (_) {}
                   });
-                } else if (!isWorker && root.location && root.location.pathname === popupPath) {
+                } else if (!isBackgroundContext && root.location && root.location.pathname === popupPath) {
                   var allStorageListeners = new Set();
                   var areaStorageListeners = { local: new Set(), sync: new Set(), session: new Set(), managed: new Set() };
                   var recentStorageEvents = new Map();
@@ -587,7 +600,7 @@ enum ExtensionAdaptationLayer {
           if (!isEmbedded && typeof root.BroadcastChannel === "function" && runtime && typeof runtime.sendMessage === "function" && runtime.onMessage && ownBase) {
             try {
               var msgChannel = new root.BroadcastChannel("vertical-ext-messages-" + CHANNEL_TOKEN);
-              var peerId = (isWorker ? "w:" : "p:") + Math.random().toString(36).slice(2);
+              var peerId = (isBackgroundContext ? "w:" : "p:") + Math.random().toString(36).slice(2);
               var isOwnExtensionURL = function (u) {
                 return typeof u === "string" && u.indexOf(ownBase) === 0;
               };
@@ -631,7 +644,7 @@ enum ExtensionAdaptationLayer {
               var relaying = false;
 
               var dispatchOnMessage = function (message, sender, sendResponse) {
-                if (!relaying && !isWorker && fromOwnPages(sender)) {
+                if (!relaying && !isBackgroundContext && fromOwnPages(sender)) {
                   var k = canonicalJSON(message);
                   if (k) {
                     if (hasPending(heardRelayed, k)) { bumpCount(heardRelayed, k, -1); return undefined; }
@@ -687,7 +700,7 @@ enum ExtensionAdaptationLayer {
                   if (pending) pending.reply(data.value);
                   return;
                 }
-                if (data.relay !== undefined && !isWorker && msgListeners.size > 0) {
+                if (data.relay !== undefined && !isBackgroundContext && msgListeners.size > 0) {
                   // Reject any spoofed sender URL outside this extension's own baseURL.
                   if (!isOwnExtensionURL(data.url)) return;
                   var key = canonicalJSON(data.relay);
@@ -733,7 +746,7 @@ enum ExtensionAdaptationLayer {
                 var finalPromise = nativePromise;
                 if (!isExternalTarget && msgPayload !== undefined) {
                   var senderUrl = (root.location && isOwnExtensionURL(root.location.href)) ? root.location.href : ownBase;
-                  if (isWorker) {
+                  if (isBackgroundContext) {
                     var rid = peerId + ":" + (++nextRelayId);
                     var relayPromise = new Promise(function (resolve) {
                       var done = false;
@@ -843,8 +856,8 @@ enum ExtensionAdaptationLayer {
             } catch (_) {}
           }
         })(typeof globalThis !== "undefined" ? globalThis : self);
-        /* VERTICAL_EXT_COMPAT_END */
         """
+        return includeEndMarker ? (core + "\n" + endMarker) : core
     }
 
     static func extractChannelToken(in directory: URL) -> String? {
@@ -867,18 +880,22 @@ enum ExtensionAdaptationLayer {
         let manifestURL = directory.appendingPathComponent("manifest.json")
         guard let manifestData = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
-              (manifest["manifest_version"] as? Int) == 3 else {
+              let mv = manifest["manifest_version"] as? Int,
+              mv == 2 || mv == 3 else {
             return nil
         }
 
         let background = manifest["background"] as? [String: Any]
         let serviceWorker = background?["service_worker"] as? String
-        let action = (manifest["action"] ?? manifest["browser_action"]) as? [String: Any]
+        let backgroundPage = background?["page"] as? String
+        let backgroundScripts = (background?["scripts"] as? [String])?.filter { !$0.isEmpty } ?? []
+        let firstBackgroundScript = (backgroundPage == nil || backgroundPage?.isEmpty == true) ? backgroundScripts.first : nil
+        let action = (manifest["action"] ?? manifest["browser_action"] ?? manifest["page_action"]) as? [String: Any]
         let defaultPopup = action?["default_popup"] as? String
         let optionsUI = manifest["options_ui"] as? [String: Any]
         let optionsPage = (optionsUI?["page"] as? String) ?? (manifest["options_page"] as? String)
 
-        guard serviceWorker != nil || defaultPopup != nil || optionsPage != nil else {
+        guard serviceWorker != nil || backgroundPage != nil || firstBackgroundScript != nil || defaultPopup != nil || optionsPage != nil else {
             return nil
         }
 
@@ -894,46 +911,34 @@ enum ExtensionAdaptationLayer {
         let includeMenusOrAlarms = perms.contains("alarms") || perms.contains("contextMenus") || perms.contains("menus")
         let includeOffscreen = perms.contains("offscreen")
         let includeIdle = perms.contains("idle")
-        let prelude = compatPreludeJS(channelToken: token)
+        let prelude = compatPreludeJS(channelToken: token, includeEndMarker: false)
             + (includeDNR ? "\n" + dnrCompatJS : "")
             + (includeMenusOrAlarms ? "\n" + menusAndAlarmsCompatJS : "")
             + (includeOffscreen ? "\n" + offscreenCompatJS : "")
             + (includeIdle ? "\n" + idleCompatJS : "")
+            + "\n" + endMarker
 
         let compatURL = directory.appendingPathComponent(compatScriptFilename)
         try Data(prelude.utf8).write(to: compatURL, options: .atomic)
 
         var transforms: [String] = []
-        if let serviceWorker, !serviceWorker.isEmpty {
-            let workerURL = safeChildURL(in: directory, relativePath: serviceWorker)
-            if let workerURL, FileManager.default.fileExists(atPath: workerURL.path) {
-                let original = try String(contentsOf: workerURL, encoding: .utf8)
+        if let bgScriptPath = serviceWorker ?? firstBackgroundScript, !bgScriptPath.isEmpty {
+            let scriptURL = safeChildURL(in: directory, relativePath: bgScriptPath)
+            if let scriptURL, FileManager.default.fileExists(atPath: scriptURL.path) {
+                let original = try String(contentsOf: scriptURL, encoding: .utf8)
                 let cleaned = stripExistingPrelude(from: original)
                 let patched = prelude + "\n" + cleaned
                 if patched != original {
-                    try Data(patched.utf8).write(to: workerURL, options: .atomic)
+                    try Data(patched.utf8).write(to: scriptURL, options: .atomic)
                 }
-                transforms.append("worker:\(serviceWorker)")
+                transforms.append((serviceWorker != nil ? "worker:" : "bgscript:") + bgScriptPath)
             }
         }
 
-        let primaryHTMLPaths = Set([defaultPopup, optionsPage].compactMap { $0 })
-        for htmlRelPath in primaryHTMLPaths {
+        let primaryHTMLPaths = Set([defaultPopup, optionsPage, backgroundPage].compactMap { $0 }.filter { !$0.isEmpty })
+        for htmlRelPath in primaryHTMLPaths.sorted() {
             guard let htmlURL = safeChildURL(in: directory, relativePath: htmlRelPath),
-                  FileManager.default.fileExists(atPath: htmlURL.path),
-                  let html = try? String(contentsOf: htmlURL, encoding: .utf8) else { continue }
-            if !html.contains(compatScriptFilename) {
-                let scriptTag = "<script src=\"/\(compatScriptFilename)\"></script>"
-                let patchedHTML: String
-                if let headRange = html.range(of: "<head>", options: .caseInsensitive) {
-                    var copy = html
-                    copy.insert(contentsOf: scriptTag, at: headRange.upperBound)
-                    patchedHTML = copy
-                } else {
-                    patchedHTML = scriptTag + "\n" + html
-                }
-                try Data(patchedHTML.utf8).write(to: htmlURL, options: .atomic)
-            }
+                  injectCompatScriptTag(in: htmlURL, scriptFilename: compatScriptFilename) else { continue }
             transforms.append("page:\(htmlRelPath)")
         }
 
@@ -952,26 +957,19 @@ enum ExtensionAdaptationLayer {
                     }
                 }
             }
+        } else if let warStrings = manifest["web_accessible_resources"] as? [String] {
+            for res in warStrings where res.lowercased().hasSuffix(".html") && !res.contains("*") {
+                if !primaryHTMLPaths.contains(res) {
+                    warHTMLPaths.insert(res)
+                }
+            }
         }
         if !warHTMLPaths.isEmpty {
             let frameCompatURL = directory.appendingPathComponent(frameCompatScriptFilename)
             try Data(frameCompatPreludeJS.utf8).write(to: frameCompatURL, options: .atomic)
             for htmlRelPath in warHTMLPaths.sorted() {
                 guard let htmlURL = safeChildURL(in: directory, relativePath: htmlRelPath),
-                      FileManager.default.fileExists(atPath: htmlURL.path),
-                      let html = try? String(contentsOf: htmlURL, encoding: .utf8) else { continue }
-                if !html.contains(frameCompatScriptFilename) {
-                    let scriptTag = "<script src=\"/\(frameCompatScriptFilename)\"></script>"
-                    let patchedHTML: String
-                    if let headRange = html.range(of: "<head>", options: .caseInsensitive) {
-                        var copy = html
-                        copy.insert(contentsOf: scriptTag, at: headRange.upperBound)
-                        patchedHTML = copy
-                    } else {
-                        patchedHTML = scriptTag + "\n" + html
-                    }
-                    try Data(patchedHTML.utf8).write(to: htmlURL, options: .atomic)
-                }
+                      injectCompatScriptTag(in: htmlURL, scriptFilename: frameCompatScriptFilename) else { continue }
                 transforms.append("frame:\(htmlRelPath)")
 
                 // Recognize WebKit's native `webkit-extension:` protocol alongside `safari-web-extension:`
@@ -1029,18 +1027,51 @@ enum ExtensionAdaptationLayer {
         return (try? adaptIfNeeded(directory: directory, sourceCRXData: sourceData, extensionId: extensionId)) != nil
     }
 
+    private static func injectCompatScriptTag(in htmlURL: URL, scriptFilename: String) -> Bool {
+        guard FileManager.default.fileExists(atPath: htmlURL.path),
+              let html = try? String(contentsOf: htmlURL, encoding: .utf8) else { return false }
+        if !html.contains(scriptFilename) {
+            let scriptTag = "<script src=\"/\(scriptFilename)\"></script>"
+            let patchedHTML: String
+            if let headRange = html.range(of: #"<head(?:\s[^>]*)?>"#, options: [.regularExpression, .caseInsensitive]) {
+                var copy = html
+                copy.insert(contentsOf: scriptTag, at: headRange.upperBound)
+                patchedHTML = copy
+            } else {
+                patchedHTML = scriptTag + "\n" + html
+            }
+            try? Data(patchedHTML.utf8).write(to: htmlURL, options: .atomic)
+        }
+        return true
+    }
+
     private static func stripExistingPrelude(from source: String) -> String {
-        if let start = source.range(of: startMarker),
-           let end = source.range(of: endMarker, range: start.upperBound..<source.endIndex) {
-            var remainder = String(source[end.upperBound...])
+        let legacyFooter = #"})(typeof globalThis !== "undefined" ? globalThis : self);"#
+        let legacyOptionalPrefixes = [
+            "/* declarativeNetRequest WebKit compatibility shim",
+            "/* contextMenus/menus & alarms WebKit compatibility shim",
+            "/* chrome.offscreen WebKit compatibility shim",
+            "/* chrome.idle WebKit compatibility shim"
+        ]
+        var remainder = source
+        if let start = remainder.range(of: startMarker),
+           let end = remainder.range(of: endMarker, range: start.upperBound..<remainder.endIndex) {
+            remainder = String(remainder[end.upperBound...])
             if remainder.hasPrefix("\n") { remainder.removeFirst() }
+            while let matchedPrefix = legacyOptionalPrefixes.first(where: { remainder.hasPrefix($0) }),
+                  let footerRange = remainder.range(
+                      of: legacyFooter,
+                      range: remainder.index(remainder.startIndex, offsetBy: matchedPrefix.count)..<remainder.endIndex
+                  ) {
+                remainder = String(remainder[footerRange.upperBound...])
+                if remainder.hasPrefix("\n") { remainder.removeFirst() }
+            }
             return remainder
         }
         // Upgrade cleanly from v1 prelude (no explicit end marker).
         let v1Header = "/* Vertical Extension Compatibility Prelude v1"
-        let v1Footer = "})(typeof globalThis !== \"undefined\" ? globalThis : self);"
-        if source.hasPrefix(v1Header), let footerRange = source.range(of: v1Footer) {
-            var remainder = String(source[footerRange.upperBound...])
+        if remainder.hasPrefix(v1Header), let footerRange = remainder.range(of: legacyFooter) {
+            remainder = String(remainder[footerRange.upperBound...])
             if remainder.hasPrefix("\n") { remainder.removeFirst() }
             return remainder
         }

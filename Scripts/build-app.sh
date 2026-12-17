@@ -10,9 +10,13 @@ ubol_stock_zip=""
 redist_ubol=0
 skip_ubol="${VERTICAL_SKIP_UBOL:-0}"
 app_version="${VERTICAL_VERSION:-0.1.0}"
-build_number="${VERTICAL_BUILD_NUMBER:-40}"
+build_number="${VERTICAL_BUILD_NUMBER:-48}"
 feed_url="${VERTICAL_SPARKLE_FEED_URL:-}"
+private_feed_url="${VERTICAL_SPARKLE_PRIVATE_FEED_URL:-}"
 public_ed_key="${VERTICAL_SPARKLE_PUBLIC_ED_KEY:-}"
+custom_bundle_id=""
+custom_app_path=""
+qa_profile_dir=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -33,9 +37,25 @@ while [ "$#" -gt 0 ]; do
             shift
             feed_url="${1:-}"
             ;;
+        --private-feed-url)
+            shift
+            private_feed_url="${1:-}"
+            ;;
         --public-ed-key)
             shift
             public_ed_key="${1:-}"
+            ;;
+        --bundle-id)
+            shift
+            custom_bundle_id="${1:-}"
+            ;;
+        --output-app)
+            shift
+            custom_app_path="${1:-}"
+            ;;
+        --qa-profile-dir)
+            shift
+            qa_profile_dir="${1:-}"
             ;;
         --ubo-qa)
             shift
@@ -76,7 +96,7 @@ while [ "$#" -gt 0 ]; do
             redist_ubol=0
             ;;
         *)
-            printf 'Uso: %s [--isolated | --ubo-qa <new-directory>] [--configuration debug|release] [--version X.Y.Z] [--build-number N] [--feed-url URL] [--public-ed-key KEY] [--stable-dev-sign | --sign-identity <id>] [--without-ubol | --with-redistributable-ubol | --ubol-stock-zip <safari.zip>]\n' "$0" >&2
+            printf 'Uso: %s [--isolated | --ubo-qa <new-directory>] [--configuration debug|release] [--version X.Y.Z] [--build-number N] [--feed-url URL] [--private-feed-url URL] [--public-ed-key KEY] [--bundle-id ID] [--output-app PATH] [--qa-profile-dir DIR] [--stable-dev-sign | --sign-identity <id>] [--without-ubol | --with-redistributable-ubol | --ubol-stock-zip <safari.zip>]\n' "$0" >&2
             exit 2
             ;;
     esac
@@ -91,23 +111,49 @@ if ! [[ "$build_number" =~ ^[1-9][0-9]*$ ]]; then
     printf 'Error: CFBundleVersion must be a positive monotonic integer (got: %s).\n' "$build_number" >&2
     exit 2
 fi
-if [[ -n "$feed_url" || -n "$public_ed_key" ]]; then
-    python3 - "$feed_url" "$public_ed_key" <<'PYVALIDATE'
+if [[ -n "$feed_url" || -n "$private_feed_url" || -n "$public_ed_key" ]]; then
+    python3 - "$feed_url" "$private_feed_url" "$public_ed_key" <<'PYVALIDATE'
 import base64
 import binascii
 import sys
 from urllib.parse import urlsplit
 
-feed, key = sys.argv[1:]
-try:
-    url = urlsplit(feed)
-    valid = (url.scheme == "https" and url.hostname and not url.username and
-             not url.password and not url.fragment and not any(c.isspace() for c in feed)
-             and len(base64.b64decode(key, validate=True)) == 32)
-except (ValueError, binascii.Error):
-    valid = False
-if not valid:
-    raise SystemExit("Update configuration requires an HTTPS feed and a 32-byte EdDSA public key.")
+feed, private_feed, key = sys.argv[1:]
+
+def valid_key(val):
+    try:
+        return len(base64.b64decode(val, validate=True)) == 32
+    except (ValueError, binascii.Error):
+        return False
+
+def valid_https(val):
+    try:
+        url = urlsplit(val)
+        return (url.scheme == "https" and bool(url.hostname) and url.username is None
+                and url.password is None and not url.fragment
+                and not any(c.isspace() or ord(c) < 32 for c in val))
+    except ValueError:
+        return False
+
+def valid_private(val):
+    if valid_https(val):
+        return True
+    try:
+        url = urlsplit(val)
+        host = (url.hostname or "").lower()
+        return (url.scheme == "http" and host in ("127.0.0.1", "localhost", "::1")
+                and url.port is not None and 1 <= url.port <= 65535
+                and url.username is None and url.password is None and not url.fragment
+                and not any(c.isspace() or ord(c) < 32 for c in val))
+    except ValueError:
+        return False
+
+if not key or not valid_key(key):
+    raise SystemExit("Update configuration requires a 32-byte EdDSA public key (--public-ed-key).")
+if feed and not valid_https(feed):
+    raise SystemExit("Public --feed-url requires an HTTPS feed URL.")
+if private_feed and not valid_private(private_feed):
+    raise SystemExit("Private --private-feed-url requires HTTPS or local loopback (http://127.0.0.1:<port>/...).")
 PYVALIDATE
 fi
 
@@ -143,6 +189,22 @@ if [ -n "$configuration" ]; then
     if [ "$mode" = "--isolated" ]; then
         app="$PWD/build/$configuration/Vertical Alpha QA.app"
     fi
+fi
+
+if [ -n "$custom_bundle_id" ]; then
+    if [ "$mode" = "--isolated" ] && ! [[ "$custom_bundle_id" =~ ^com\.vertical\.webkit\.qa(\.[A-Za-z0-9._-]+)?$ ]]; then
+        printf 'Error: --isolated --bundle-id must use com.vertical.webkit.qa* (got: %s).\n' "$custom_bundle_id" >&2
+        exit 2
+    fi
+    bundle_id="$custom_bundle_id"
+fi
+if [ -n "$custom_app_path" ]; then
+    [[ "$custom_app_path" = /* ]] || { printf 'Error: --output-app must be an absolute path.\n' >&2; exit 2; }
+    app="$custom_app_path"
+fi
+if [ -n "$qa_profile_dir" ] && [ "$mode" != "--isolated" ]; then
+    printf 'Error: --qa-profile-dir is only allowed with --isolated.\n' >&2
+    exit 2
 fi
 
 resolved_sign="-"
@@ -237,8 +299,16 @@ if [ -n "$feed_url" ]; then
     escaped_feed="$(python3 -c 'import sys; from xml.sax.saxutils import escape; print(escape(sys.argv[1]))' "$feed_url")"
     sparkle_plist+="<key>SUFeedURL</key><string>$escaped_feed</string>"
 fi
+if [ -n "$private_feed_url" ]; then
+    escaped_private="$(python3 -c 'import sys; from xml.sax.saxutils import escape; print(escape(sys.argv[1]))' "$private_feed_url")"
+    sparkle_plist+="<key>VerticalPrivateFeedURL</key><string>$escaped_private</string>"
+fi
 if [ -n "$public_ed_key" ]; then
     sparkle_plist+="<key>SUPublicEDKey</key><string>$public_ed_key</string>"
+fi
+if [ -n "$qa_profile_dir" ]; then
+    escaped_qa_dir="$(python3 -c 'import sys; from xml.sax.saxutils import escape; print(escape(sys.argv[1]))' "$qa_profile_dir")"
+    sparkle_plist+="<key>VerticalQAIsolatedProfileDir</key><string>$escaped_qa_dir</string>"
 fi
 
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -276,14 +346,39 @@ $doc_types
 PLIST
 
 # Sign nested Sparkle components inside-out before signing the outer app bundle.
+codesign_extra_args=()
+outer_entitlements_args=()
+is_developer_id=0
+if [ "$resolved_sign" != "-" ]; then
+    if security find-identity -v -p codesigning 2>/dev/null | awk -v id="$resolved_sign" '
+        /"Developer ID Application: / {
+            label = $0
+            sub(/^[^"]*"/, "", label)
+            sub(/".*$/, "", label)
+            if (toupper($2) == toupper(id) || label == id) found = 1
+        }
+        END { exit !found }
+    '; then
+        is_developer_id=1
+    elif [[ "$resolved_sign" == Developer\ ID\ Application:* ]]; then
+        is_developer_id=1
+    fi
+fi
+if [ "$is_developer_id" -eq 1 ]; then
+    codesign_extra_args=(--options runtime --timestamp)
+    if [ -f "Scripts/release/Vertical.entitlements" ]; then
+        outer_entitlements_args=(--entitlements "Scripts/release/Vertical.entitlements")
+    fi
+fi
+
 sparkle_ver="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
 for xpc in "$sparkle_ver/XPCServices/"*.xpc; do
-    [ -d "$xpc" ] && codesign --force --sign "$resolved_sign" "$xpc"
+    [ -d "$xpc" ] && codesign --force ${codesign_extra_args[@]+"${codesign_extra_args[@]}"} --sign "$resolved_sign" "$xpc"
 done
-[ -d "$sparkle_ver/Updater.app" ] && codesign --force --sign "$resolved_sign" "$sparkle_ver/Updater.app"
-[ -f "$sparkle_ver/Autoupdate" ] && codesign --force --sign "$resolved_sign" "$sparkle_ver/Autoupdate"
-codesign --force --sign "$resolved_sign" "$app/Contents/Frameworks/Sparkle.framework"
-codesign --force --sign "$resolved_sign" "$app"
+[ -d "$sparkle_ver/Updater.app" ] && codesign --force ${codesign_extra_args[@]+"${codesign_extra_args[@]}"} --sign "$resolved_sign" "$sparkle_ver/Updater.app"
+[ -f "$sparkle_ver/Autoupdate" ] && codesign --force ${codesign_extra_args[@]+"${codesign_extra_args[@]}"} --sign "$resolved_sign" "$sparkle_ver/Autoupdate"
+codesign --force ${codesign_extra_args[@]+"${codesign_extra_args[@]}"} --sign "$resolved_sign" "$app/Contents/Frameworks/Sparkle.framework"
+codesign --force ${codesign_extra_args[@]+"${codesign_extra_args[@]}"} ${outer_entitlements_args[@]+"${outer_entitlements_args[@]}"} --sign "$resolved_sign" "$app"
 codesign --verify --deep --strict "$app"
 printf 'SIGN_IDENTITY=%s\n' "$resolved_sign"
 printf '%s\n' "$app"

@@ -437,21 +437,25 @@ final class CRXPackageHelper {
             }
         }
 
-        let destStandardized = destinationDir.standardizedFileURL.path
+        let destStandardized = destinationDir.resolvingSymlinksInPath().standardizedFileURL.path
+        let destPrefix = destStandardized.hasSuffix("/") ? destStandardized : destStandardized + "/"
         for entry in entries {
-            let trimmedEntry = entry.trimmingCharacters(in: .whitespaces)
-            // Zip Slip checks
-            if trimmedEntry.contains("..") || trimmedEntry.hasPrefix("/") || trimmedEntry.hasPrefix("\\") {
-                throw CRXError.zipSlipDetected(trimmedEntry)
+            let cleanEntry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Zip Slip & backslash checks
+            if cleanEntry.contains("..") || cleanEntry.hasPrefix("/") || cleanEntry.hasPrefix("\\")
+                || entry.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+                throw CRXError.zipSlipDetected(entry)
             }
-            let targetPath = destinationDir.appendingPathComponent(trimmedEntry).standardizedFileURL.path
-            guard targetPath.hasPrefix(destStandardized) else {
-                throw CRXError.zipSlipDetected(trimmedEntry)
+            let targetPath = destinationDir.appendingPathComponent(cleanEntry).standardizedFileURL.path
+            guard targetPath == destStandardized || targetPath.hasPrefix(destPrefix) else {
+                throw CRXError.zipSlipDetected(entry)
             }
-            // Check forbidden binary extensions
-            let fileExt = URL(fileURLWithPath: trimmedEntry).pathExtension.lowercased()
+            // Check forbidden binary extensions using normalized component without trailing whitespace bypass.
+            let fileExt = URL(fileURLWithPath: cleanEntry).pathExtension
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
             if forbiddenExtensions.contains(fileExt) {
-                throw CRXError.forbiddenExecutable(trimmedEntry)
+                throw CRXError.forbiddenExecutable(entry)
             }
         }
 
@@ -531,6 +535,11 @@ final class CRXPackageHelper {
         if let optPerms = json["optional_permissions"] as? [String] {
             optionalPermissions.append(contentsOf: optPerms)
         }
+        if let optHosts = json["optional_host_permissions"] as? [String] {
+            for host in optHosts where !optionalPermissions.contains(host) {
+                optionalPermissions.append(host)
+            }
+        }
 
         var hostPermissions = (json["permissions"] as? [String] ?? [])
             .filter { $0.contains("://") || $0 == "<all_urls>" }
@@ -555,9 +564,17 @@ final class CRXPackageHelper {
         var icons: [String: String] = [:]
         if let iconDict = json["icons"] as? [String: String] {
             icons = iconDict
-        } else if let action = json["action"] as? [String: Any],
-                  let defaultIcon = action["default_icon"] as? [String: String] {
-            icons = defaultIcon
+        } else {
+            for key in ["action", "browser_action", "page_action"] {
+                guard let action = json[key] as? [String: Any] else { continue }
+                if let defaultIcon = action["default_icon"] as? [String: String], !defaultIcon.isEmpty {
+                    icons = defaultIcon
+                    break
+                } else if let defaultIconStr = action["default_icon"] as? String, !defaultIconStr.isEmpty {
+                    icons = ["default": defaultIconStr]
+                    break
+                }
+            }
         }
 
         return StagedExtensionInfo(

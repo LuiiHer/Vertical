@@ -93,13 +93,19 @@ struct AppKitSidebarSnapshot {
             && isStructuralEqual(to: other)
     }
 
+    static func titleFontReduction(for titleWidth: CGFloat?) -> CGFloat {
+        guard let tw = titleWidth else { return 0 }
+        let minimum = FavoriteGridMetrics.hoverWidth(for: 2)
+        return min(1, max(0, (minimum + 40 - tw) / 40))
+    }
+
     func isStructuralEqual(to other: Self) -> Bool {
         spaceID == other.spaceID
             && palette == other.palette
             && isCompact == other.isCompact
             && isFloatingRail == other.isFloatingRail
             && compactDensity == other.compactDensity
-            && titleWidth == other.titleWidth
+            && abs(Self.titleFontReduction(for: titleWidth) - Self.titleFontReduction(for: other.titleWidth)) < 0.001
             && railIconSize == other.railIconSize
             && rowHeight == other.rowHeight
             && rowGap == other.rowGap
@@ -1091,6 +1097,23 @@ private final class SidebarFolderBackdropView: NSView {
 
 // MARK: - Cell Base & Reuse Cells
 
+@MainActor
+private enum SidebarTitleHeightCache {
+    private static var cache: [Int: CGFloat] = [:]
+
+    static func lineHeight(for field: NSTextField, fontSize: CGFloat, bold: Bool, fallbackWidth: CGFloat, maxHeight: CGFloat) -> CGFloat {
+        let key = Int((fontSize * 20).rounded()) * 2 + (bold ? 1 : 0)
+        if let cached = cache[key] {
+            return cached
+        }
+        let h = ceil(field.sizeThatFits(NSSize(width: fallbackWidth, height: maxHeight)).height)
+        if cache.count < 24 {
+            cache[key] = h
+        }
+        return h
+    }
+}
+
 private class SidebarReusableRowView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
@@ -1141,7 +1164,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
         let isCompact: Bool
         let isFloatingRail: Bool
         let compactDensity: Bool
-        let titleWidth: CGFloat?
+        let titleFontReduction: CGFloat
         let railIconSize: CGFloat
         let usesSiteBadgeColor: Bool
         let faviconBackground: ClosedRange<Double>?
@@ -1250,6 +1273,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
         self.lastDraggingSource = isDraggingSource
         self.lastDropEdge = dropEdge
 
+        let titleReduction = AppKitSidebarSnapshot.titleFontReduction(for: s.titleWidth)
         let key = ConfigKey(
             tab: tab,
             indent: indent,
@@ -1262,7 +1286,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
             isCompact: s.isCompact,
             isFloatingRail: s.isFloatingRail,
             compactDensity: s.compactDensity,
-            titleWidth: s.titleWidth,
+            titleFontReduction: titleReduction,
             railIconSize: s.railIconSize,
             usesSiteBadgeColor: s.usesSiteBadgeColor,
             faviconBackground: s.faviconBackground
@@ -1355,12 +1379,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
             titleField.stringValue = titleStr
 
             let standardFont: CGFloat = s.compactDensity ? 13 : 14
-            let targetSize: CGFloat = {
-                guard let tw = s.titleWidth else { return standardFont }
-                let minimum = FavoriteGridMetrics.hoverWidth(for: 2)
-                let reduction = min(1, max(0, (minimum + 40 - tw) / 40))
-                return standardFont - reduction
-            }()
+            let targetSize = standardFont - titleReduction
             if abs(targetSize - lastTitleFontSize) > 0.05 || lastTitleBold != isActive {
                 titleField.font = NSFont.systemFont(ofSize: targetSize, weight: isActive ? .semibold : .medium)
                 lastTitleFontSize = targetSize
@@ -1456,7 +1475,13 @@ private final class SidebarTabCellView: SidebarReusableRowView {
 
             let titleX = faviconView.frame.maxX + 10
             let titleMaxW = max(20, rightX - titleX - 4)
-            let fitH = ceil(titleField.sizeThatFits(NSSize(width: titleMaxW, height: h)).height)
+            let fitH = SidebarTitleHeightCache.lineHeight(
+                for: titleField,
+                fontSize: targetSize,
+                bold: isActive,
+                fallbackWidth: titleMaxW,
+                maxHeight: h
+            )
             if badgeWidth > 0 {
                 let natW = min(titleMaxW, ceil(titleField.sizeThatFits(NSSize(width: 1000, height: h)).width))
                 titleField.frame = CGRect(x: titleX, y: (h - fitH) / 2, width: natW, height: fitH)
@@ -1597,6 +1622,22 @@ private final class SidebarFolderCellView: SidebarReusableRowView, NSTextFieldDe
     private var lastIsEditing = false
     private var lastLaidOutSize: CGSize = .zero
     private var onCommitRename: ((String, String, Bool) -> Void)?
+    private struct ConfigKey: Equatable {
+        let folder: SidebarGroup
+        let indent: CGFloat
+        let selected: Bool
+        let targeted: Bool
+        let closedTint: NSColor?
+        let isEditing: Bool
+        let editingText: String
+        let palette: ChromePalette
+        let size: CGSize
+        let isCompact: Bool
+        let isFloatingRail: Bool
+        let railIconSize: CGFloat
+        let highContrast: Bool
+    }
+    private var lastConfigKey: ConfigKey?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1664,7 +1705,13 @@ private final class SidebarFolderCellView: SidebarReusableRowView, NSTextFieldDe
             CATransaction.commit()
             let tx = indent + 8 + boxW + 8
             let maxW = max(12, chevRect.minX - tx - 4)
-            let fitH = ceil(titleField.sizeThatFits(NSSize(width: maxW, height: h)).height)
+            let fitH = SidebarTitleHeightCache.lineHeight(
+                for: titleField,
+                fontSize: 12,
+                bold: lastSelected,
+                fallbackWidth: maxW,
+                maxHeight: h
+            )
             titleField.frame = CGRect(x: tx, y: (h - fitH) / 2, width: maxW, height: fitH)
         }
         lastLaidOutSize = bounds.size
@@ -1691,6 +1738,24 @@ private final class SidebarFolderCellView: SidebarReusableRowView, NSTextFieldDe
         self.lastSelected = selected
         self.lastIsEditing = isEditing
         self.onCommitRename = onCommitRename
+
+        let key = ConfigKey(
+            folder: folder,
+            indent: indent,
+            selected: selected,
+            targeted: targeted,
+            closedTint: closedTint,
+            isEditing: isEditing,
+            editingText: isEditing ? editingText : "",
+            palette: s.palette,
+            size: bounds.size,
+            isCompact: s.isCompact,
+            isFloatingRail: s.isFloatingRail,
+            railIconSize: s.railIconSize,
+            highContrast: s.highContrast
+        )
+        if !isEditing && key == lastConfigKey { return }
+        lastConfigKey = key
 
         toolTip = folder.name
         let h = bounds.height
@@ -1781,7 +1846,13 @@ private final class SidebarFolderCellView: SidebarReusableRowView, NSTextFieldDe
 
             let tx = indent + 8 + boxW + 8
             let maxW = max(12, chevRect.minX - tx - 4)
-            let fitH = ceil(titleField.sizeThatFits(NSSize(width: maxW, height: h)).height)
+            let fitH = SidebarTitleHeightCache.lineHeight(
+                for: titleField,
+                fontSize: 12,
+                bold: selected,
+                fallbackWidth: maxW,
+                maxHeight: h
+            )
             titleField.frame = CGRect(x: tx, y: (h - fitH) / 2, width: maxW, height: fitH)
         }
         lastLaidOutSize = bounds.size
@@ -1836,6 +1907,7 @@ private final class SidebarFolderCellView: SidebarReusableRowView, NSTextFieldDe
         super.prepareForReuse()
         exitingGeneration = 0
         folderModel = nil
+        lastConfigKey = nil
         lastLaidOutSize = .zero
         titleField.stringValue = ""
         renameField?.isHidden = true
@@ -2793,8 +2865,12 @@ final class AppKitSidebarTreeNSView: NSView {
                 }
             }, completionHandler: { [weak self, collapseExiting, gen] in
                 guard let self else { return }
-                for cell in collapseExiting where cell.exitingGeneration == gen && self.exitingCells.contains(where: { $0 === cell }) {
-                    self.exitingCells.removeAll { $0 === cell }
+                let existingIDs = Set(self.exitingCells.map(ObjectIdentifier.init))
+                var recycledIDs: Set<ObjectIdentifier> = []
+                for cell in collapseExiting {
+                    let objID = ObjectIdentifier(cell)
+                    guard cell.exitingGeneration == gen, existingIDs.contains(objID) else { continue }
+                    recycledIDs.insert(objID)
                     if let t = cell as? SidebarTabCellView {
                         t.prepareForReuse()
                         self.tabCellPool.append(t)
@@ -2805,6 +2881,9 @@ final class AppKitSidebarTreeNSView: NSView {
                         self.headerCellPool.append(h)
                     }
                     cell.isHidden = true
+                }
+                if !recycledIDs.isEmpty {
+                    self.exitingCells.removeAll { recycledIDs.contains(ObjectIdentifier($0)) }
                 }
             })
         } else {
@@ -2820,8 +2899,9 @@ final class AppKitSidebarTreeNSView: NSView {
                 view.frame = targetSpecFrame
                 view.alphaValue = 1.0
             }
+            var recycledIDs: Set<ObjectIdentifier> = []
             for view in collapseExiting {
-                exitingCells.removeAll { $0 === view }
+                recycledIDs.insert(ObjectIdentifier(view))
                 if let t = view as? SidebarTabCellView {
                     t.prepareForReuse()
                     tabCellPool.append(t)
@@ -2832,6 +2912,9 @@ final class AppKitSidebarTreeNSView: NSView {
                     headerCellPool.append(h)
                 }
                 view.isHidden = true
+            }
+            if !recycledIDs.isEmpty {
+                exitingCells.removeAll { recycledIDs.contains(ObjectIdentifier($0)) }
             }
         }
     }
