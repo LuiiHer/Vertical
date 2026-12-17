@@ -235,6 +235,72 @@ struct PageInputChecks {
         previewContainer.isHidden = true
         assertRejected(webB, dragInPreview, "hidden loaded non-PageInputHost")
 
-        print("PASS page input: unmounted, off-window, inactive, hidden, zero-alpha, split, non-PageInputHost, reparent, and legitimate drag")
+        // 12. VerticalWebView never triggers AppKit window background dragging, and Float PreviewInteractionPanel
+        //     disables isMovableByWindowBackground during page mouseDown and restores it on mouseUp.
+        precondition(!webA.mouseDownCanMoveWindow && !webB.mouseDownCanMoveWindow,
+                     "VerticalWebView.mouseDownCanMoveWindow must be false")
+        let floatPanel = PreviewInteractionPanel(
+            contentRect: NSRect(x: 40, y: 40, width: 520, height: 380),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        floatPanel.isReleasedWhenClosed = false
+        floatPanel.isMovableByWindowBackground = true
+        let floatRoot = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 380))
+        let floatBar = NSView(frame: NSRect(x: 0, y: 340, width: 520, height: 40))
+        webB.removeFromSuperview()
+        webB.frame = NSRect(x: 0, y: 0, width: 520, height: 340)
+        floatRoot.addSubview(floatBar)
+        floatRoot.addSubview(webB)
+        floatPanel.contentView = floatRoot
+        floatPanel.pageWebView = webB
+        if let downInPage = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 120, y: 120),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: floatPanel.windowNumber,
+            context: nil,
+            eventNumber: 101,
+            clickCount: 1,
+            pressure: 1.0
+        ) {
+            floatPanel.sendEvent(downInPage)
+            precondition(!floatPanel.isMovableByWindowBackground,
+                         "PreviewInteractionPanel must disable isMovableByWindowBackground on page leftMouseDown")
+        }
+        if let upInPage = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 120, y: 120),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: floatPanel.windowNumber,
+            context: nil,
+            eventNumber: 102,
+            clickCount: 1,
+            pressure: 0.0
+        ) {
+            floatPanel.sendEvent(upInPage)
+            precondition(floatPanel.isMovableByWindowBackground,
+                         "PreviewInteractionPanel must restore isMovableByWindowBackground on leftMouseUp")
+        }
+        if let downInBar = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 120, y: 360),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: floatPanel.windowNumber,
+            context: nil,
+            eventNumber: 103,
+            clickCount: 1,
+            pressure: 1.0
+        ) {
+            floatPanel.sendEvent(downInBar)
+            precondition(floatPanel.isMovableByWindowBackground,
+                         "PreviewInteractionPanel must preserve isMovableByWindowBackground on header bar leftMouseDown")
+        }
+
+        print("PASS page input: unmounted, off-window, inactive, hidden, zero-alpha, split, non-PageInputHost, reparent, Float drag guard, and legitimate drag")
     }
 }

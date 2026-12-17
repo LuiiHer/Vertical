@@ -447,20 +447,40 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
         cfg.defaultWebpagePreferences.preferredContentMode = .desktop
         cfg.userContentController.add(ruleList)
         YouTubePlayerFix.install(in: cfg.userContentController)
-        let web = WKWebView(frame: rootView.bounds, configuration: cfg)
+        // Verify deduplicated installation for shared/supplied WKUserContentController configs (popups, window.open).
+        let sharedUCC = WKUserContentController()
+        YouTubePlayerFix.install(in: sharedUCC)
+        YouTubePlayerFix.install(in: sharedUCC)
+        check(sharedUCC.userScripts.count == 1,
+              "YouTubePlayerFix.install deduplicates per WKUserContentController for supplied/popup configs")
+
+        let web = VerticalWebView(frame: rootView.bounds, configuration: cfg)
+        check(web.mouseDownCanMoveWindow == false,
+              "VerticalWebView reports mouseDownCanMoveWindow == false")
         rootView.addSubview(web)
         VerticalShieldEngine.syncUserScripts(for: url, enabled: true, in: web)
         web.load(URLRequest(url: url))
 
-        // Pause playback while testing the volume slider so YouTube's 3s autohide doesn't dismiss controls mid-drag.
+        // Keep video playing continuously (do NOT pause) so volume drag is exercised under active playback & autohide.
         window.acceptsMouseMovedEvents = true
         window.makeFirstResponder(web)
         for _ in 0..<50 where web.isLoading { try? await Task.sleep(for: .milliseconds(200)) }
         _ = await evalJSON(web, """
           const player = document.querySelector('#movie_player');
-          if (player && typeof player.pauseVideo === 'function') player.pauseVideo();
-          return { ok: true };
+          const video = document.querySelector('video');
+          if (player && typeof player.playVideo === 'function') player.playVideo();
+          if (video) { try { await video.play(); } catch (_) {} }
+          return { paused: video ? video.paused : null };
         """)
+        for _ in 0..<18 {
+            let st = await evalJSON(web, """
+              const p = document.querySelector('#movie_player');
+              return { autohide: !!(p && p.classList.contains('ytp-autohide')) };
+            """)
+            if (st["autohide"] as? Bool) == true { break }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+
         var readyRect: [String: Any] = [:]
         for _ in 0..<40 {
             let muteRect = await evalJSON(web, """
@@ -486,7 +506,9 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
               if (muteBtn) muteBtn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
               const r = slider ? slider.getBoundingClientRect() : null;
               return {
-                ready: !!(video && slider && r && r.width > 20 && video.readyState >= 1),
+                ready: !!(video && slider && r && r.width > 20 && video.readyState >= 1 && !video.paused),
+                paused: video ? video.paused : null,
+                currentTime: video ? Number(video.currentTime.toFixed(2)) : null,
                 rect: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null,
                 volume: video ? video.volume : null,
                 muted: video ? video.muted : null,
@@ -501,21 +523,29 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
         fputs("[QA_YT_REAL DIAG] init=\(readyRect)\n", stderr)
         check((readyRect["fixInstalled"] as? Bool) == true
               && (readyRect["shieldInstalled"] as? Bool) == true
-              && (readyRect["webkitUserDrag"] as? String) == "none",
-              "Real YouTube: YouTubePlayerFix + Shield active and .ytp-volume-slider has -webkit-user-drag:none")
+              && (readyRect["webkitUserDrag"] as? String) == "none"
+              && (readyRect["paused"] as? Bool) == false,
+              "Real YouTube: YouTubePlayerFix + Shield active while playing and .ytp-volume-slider has -webkit-user-drag:none")
 
-        // Ensure unmuted and install passive telemetry before dragging volume slider
+        // Ensure unmuted and install passive telemetry before dragging volume slider while playing
         _ = await evalJSON(web, """
           const player = document.querySelector('#movie_player');
           const video = document.querySelector('video');
           if (player && typeof player.unMute === 'function') player.unMute();
-          if (player && typeof player.setVolume === 'function') player.setVolume(85);
-          window.__qaYTDrag = { moves: 0, volEvents: 0, uncancelledDragstart: 0, handleX: [] };
+          if (player && typeof player.setVolume === 'function') player.setVolume(25);
+          window.__qaYTDrag = { moves: 0, volEvents: 0, uncancelledDragstart: 0, handleX: [], panelWidths: [], dragClassDuringMove: false };
           const s = window.__qaYTDrag;
+          const panel = document.querySelector('.ytp-volume-panel');
           document.addEventListener('dragstart', e => {
             if (!e.defaultPrevented) s.uncancelledDragstart++;
           }, false);
-          document.addEventListener('mousemove', () => { s.moves++; }, true);
+          document.addEventListener('mousemove', () => {
+            s.moves++;
+            if (document.documentElement.classList.contains('vertical-yt-volume-dragging')) {
+              s.dragClassDuringMove = true;
+            }
+            if (panel) s.panelWidths.push(Math.round(panel.getBoundingClientRect().width));
+          }, true);
           if (video) {
             video.addEventListener('volumechange', () => {
               s.volEvents++;
@@ -523,8 +553,9 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
               if (h) s.handleX.push(h.style.left);
             });
           }
-          return { ok: true };
+          return { ok: true, preTime: video ? Number(video.currentTime.toFixed(2)) : 0 };
         """)
+        let prePlayTime = readyRect["currentTime"] as? Double ?? 0.0
 
         if let rect = readyRect["rect"] as? [String: Any],
            let left = rect["left"] as? Double,
@@ -532,9 +563,88 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
            let width = rect["width"] as? Double,
            let height = rect["height"] as? Double {
             let cy = top + height / 2.0
+            // 1) Drag starting directly on .ytp-volume-slider track (top + 6, away from handle) 25% -> 85%
+            let trackStart = windowPoint(in: web, cssX: left + width * 0.25, cssY: top + 6.0)
+            let trackEnd = windowPoint(in: web, cssX: left + width * 0.85, cssY: top + 6.0)
+            await sendMouseDrag(in: window, from: trackStart, to: trackEnd, steps: 8)
+            try? await Task.sleep(for: .milliseconds(200))
+            let afterTrack = await evalJSON(web, """
+              const video = document.querySelector('video');
+              return {
+                volume: video ? Number(video.volume.toFixed(3)) : null,
+                paused: video ? video.paused : null,
+                volEvents: window.__qaYTDrag.volEvents,
+                uncancelledDragstart: window.__qaYTDrag.uncancelledDragstart,
+                dragClassDuringMove: window.__qaYTDrag.dragClassDuringMove,
+                dragClassAfterUp: document.documentElement.classList.contains('vertical-yt-volume-dragging')
+              };
+            """)
+            fputs("[QA_YT_REAL DIAG] after_track_drag=\(afterTrack)\n", stderr)
+            check((afterTrack["uncancelledDragstart"] as? Int) == 0
+                  && (afterTrack["volEvents"] as? Int ?? 0) >= 3
+                  && (afterTrack["volume"] as? Double ?? 0.0) >= 0.70
+                  && (afterTrack["paused"] as? Bool) == false
+                  && (afterTrack["dragClassDuringMove"] as? Bool) == true
+                  && (afterTrack["dragClassAfterUp"] as? Bool) == false,
+                  "Real YouTube: dragging directly on .ytp-volume-slider track while playing raises volume cleanly and clears drag-lock on mouseup")
+
+            // 2) Reset to 85% and drag back to 28% while drifting outside .ytp-volume-area mid-drag without pausing playback
+            _ = await evalJSON(web, """
+              const player = document.querySelector('#movie_player');
+              if (player && typeof player.setVolume === 'function') player.setVolume(85);
+              window.__qaYTDrag.moves = 0;
+              window.__qaYTDrag.volEvents = 0;
+              window.__qaYTDrag.handleX = [];
+              window.__qaYTDrag.panelWidths = [];
+              window.__qaYTDrag.dragClassDuringMove = false;
+              return { ok: true };
+            """)
             let startPt = windowPoint(in: web, cssX: left + width * 0.80, cssY: cy)
+            let midDriftPt = windowPoint(in: web, cssX: left + width * 0.54, cssY: cy - 34.0)
             let endPt = windowPoint(in: web, cssX: left + width * 0.28, cssY: cy)
-            await sendMouseDrag(in: window, from: startPt, to: endPt, steps: 10)
+            let hit = window.contentView?.hitTest(startPt)
+            sendMouseMove(in: window, to: startPt, targetHit: hit)
+            try? await Task.sleep(for: .milliseconds(40))
+            if let down = NSEvent.mouseEvent(
+                with: .leftMouseDown, location: startPt, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 9201, clickCount: 1, pressure: 1.0
+            ) {
+                dispatchMouse(down, in: window, targetHit: hit)
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+            let totalSteps = 12
+            for step in 1...totalSteps {
+                let pt: NSPoint
+                if step <= totalSteps / 2 {
+                    let t = CGFloat(step) / CGFloat(totalSteps / 2)
+                    pt = NSPoint(
+                        x: startPt.x + (midDriftPt.x - startPt.x) * t,
+                        y: startPt.y + (midDriftPt.y - startPt.y) * t
+                    )
+                } else {
+                    let t = CGFloat(step - totalSteps / 2) / CGFloat(totalSteps - totalSteps / 2)
+                    pt = NSPoint(
+                        x: midDriftPt.x + (endPt.x - midDriftPt.x) * t,
+                        y: midDriftPt.y + (endPt.y - midDriftPt.y) * t
+                    )
+                }
+                if let drag = NSEvent.mouseEvent(
+                    with: .leftMouseDragged, location: pt, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 9201 + step, clickCount: 1, pressure: 1.0
+                ) {
+                    dispatchMouse(drag, in: window, targetHit: hit)
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            if let up = NSEvent.mouseEvent(
+                with: .leftMouseUp, location: endPt, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 9300, clickCount: 1, pressure: 0.0
+            ) {
+                dispatchMouse(up, in: window, targetHit: hit)
+            }
             try? await Task.sleep(for: .milliseconds(350))
         }
 
@@ -544,6 +654,8 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
           try { rawLS = localStorage.getItem('yt-player-volume'); } catch (_) {}
           return {
             ...window.__qaYTDrag,
+            paused: video ? video.paused : null,
+            currentTime: video ? Number(video.currentTime.toFixed(2)) : null,
             volume: video ? Number(video.volume.toFixed(3)) : null,
             muted: video ? video.muted : null,
             storedVolume: rawLS
@@ -551,10 +663,15 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
         """)
         fputs("[QA_YT_REAL DIAG] after_drag=\(afterDrag)\n", stderr)
         let draggedVol = afterDrag["volume"] as? Double ?? 1.0
+        let panelWidths = afterDrag["panelWidths"] as? [Int] ?? []
+        let currentPlayTime = afterDrag["currentTime"] as? Double ?? 0.0
         check((afterDrag["uncancelledDragstart"] as? Int) == 0
               && (afterDrag["volEvents"] as? Int ?? 0) >= 3
-              && draggedVol < 0.55 && (afterDrag["muted"] as? Bool) == false,
-              "Real YouTube: physical volume slider drag continuously updates volume without dragstart hijack")
+              && draggedVol < 0.55 && (afterDrag["muted"] as? Bool) == false
+              && (afterDrag["paused"] as? Bool) == false
+              && currentPlayTime > prePlayTime
+              && !panelWidths.isEmpty && panelWidths.allSatisfy { $0 >= 48 },
+              "Real YouTube: continuous volume drag while playing updates volume without dragstart hijack or panel collapse")
         let storedVolObj = (afterDrag["storedVolume"] as? String)
             .flatMap { $0.data(using: .utf8) }
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }

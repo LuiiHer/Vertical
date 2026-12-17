@@ -107,13 +107,28 @@ def main() -> int:
     check("-webkit-user-drag: none !important" in yt_fix
           and "user-select: none !important" in yt_fix
           and 'addEventListener("dragstart"' in yt_fix
+          and 'addEventListener("selectstart"' in yt_fix
+          and "vertical-yt-volume-dragging" in yt_fix
           and "event.preventDefault()" in yt_fix,
-          "YouTubePlayerFix must disable -webkit-user-drag and prevent capture dragstart on player sliders")
-    check("YouTubePlayerFix.install(in: pageConfig.userContentController)" in controller,
-          "VerticalController.makeExternalWebView must install YouTubePlayerFix unconditionally for browser pages")
+          "YouTubePlayerFix must disable -webkit-user-drag, prevent capture dragstart/selectstart, and hold volume panel during drag")
 
-    # 6. BrowserPreview.swift: Peek close() must notify closed callback once even without popoverDidClose.
+    make_ext_web = extract_block(controller, "private func makeExternalWebView(", 2600)
+    install_idx = make_ext_web.find("YouTubePlayerFix.install(in: pageConfig.userContentController)")
+    supplied_guard_idx = make_ext_web.find("if !usesSuppliedConfig {")
+    check(install_idx != -1 and supplied_guard_idx != -1 and install_idx < supplied_guard_idx,
+          "VerticalController.makeExternalWebView must install YouTubePlayerFix before if !usesSuppliedConfig")
+
+    create_web = extract_block(controller, "createWebViewWith configuration: WKWebViewConfiguration", 3800)
+    check("YouTubePlayerFix.install(in: configuration.userContentController)" in create_web
+          and "VerticalWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: configuration)" in create_web,
+          "VerticalController createWebViewWith popup must use VerticalWebView and install YouTubePlayerFix")
+
+    # 6. BrowserPreview.swift: Peek close() must notify closed callback once even without popoverDidClose,
+    #    and VerticalWebView/PreviewInteractionPanel must block window-background drag inside pages.
     preview = read_rel("Sources/Vertical/BrowserPreview.swift")
+    check("override var mouseDownCanMoveWindow: Bool { false }" in preview
+          and "isMovableByWindowBackground = !inPage" in preview,
+          "BrowserPreview must keep VerticalWebView.mouseDownCanMoveWindow false and guard Float window drag inside page")
     preview_close = extract_block(preview, "private func notifyClosedOnce()", 800)
     check("didNotifyClosed = true" in preview_close
           and "notifyClosedOnce()" in extract_block(preview, "@objc func close()", 500)

@@ -2823,8 +2823,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
            let appName = GoogleSearchUserAgent.safariApplicationName {
             pageConfig.applicationNameForUserAgent = appName
         }
+        YouTubePlayerFix.install(in: pageConfig.userContentController)
         if !usesSuppliedConfig {
-            YouTubePlayerFix.install(in: pageConfig.userContentController)
             if !privateBrowsing && hibernation != .off && omission != "--qa-causal-omit=hibernation" {
                 pageConfig.userContentController.addUserScript(TabHibernation.monitor)
             }
@@ -18215,7 +18215,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         let w = max(380, min(900, CGFloat(windowFeatures.width?.doubleValue ?? 500)))
         let h = max(440, min(860, CGFloat(windowFeatures.height?.doubleValue ?? 660)))
-        let popup = WKWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: configuration)
+        YouTubePlayerFix.install(in: configuration.userContentController)
+        let popup = VerticalWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: configuration)
+        popup.sharesOpenerContentController = true
+        let popupUCCKey = ObjectIdentifier(configuration.userContentController)
+        let popupOwners = contentControllerOwners[popupUCCKey] ?? NSHashTable<VerticalWebView>.weakObjects()
+        popupOwners.add(popup)
+        contentControllerOwners[popupUCCKey] = popupOwners
         popup.uiDelegate = self
         popup.navigationDelegate = self
         popup.allowsBackForwardNavigationGestures = true
