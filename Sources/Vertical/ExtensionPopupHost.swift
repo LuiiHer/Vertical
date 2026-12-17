@@ -24,6 +24,8 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
     private weak var controller: WKWebExtensionController?
     private weak var hostWindow: NSWindow?
     private var measureTimer: Timer?
+    private var wakeDeadlineItem: DispatchWorkItem?
+    private var revealFallbackItem: DispatchWorkItem?
     private var shown = false
     private var didRetryAfterTerminate = false
 
@@ -164,7 +166,7 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
     /// strictly confined to the extension's own scheme and host.
     static func popupURL(for context: WKWebExtensionContext) -> URL? {
         let manifest = context.webExtension.manifest
-        let action = (manifest["action"] ?? manifest["browser_action"]) as? [String: Any]
+        let action = (manifest["action"] ?? manifest["browser_action"] ?? manifest["page_action"]) as? [String: Any]
         guard let rawPath = action?["default_popup"] as? String else { return nil }
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -276,51 +278,40 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
             return false
         }
 
-        if boundWorkerWait {
-            // Leaving a task group still joins its children. WebKit's callback
-            // can outlive cancellation, so the deadline must own navigation too.
-            var started = false
-            let navigate: @MainActor () -> Void = { [weak self, weak web, weak popover] in
-                guard !started, let self, let web, let popover,
-                      web === self.webView, popover === self.popover, popover.isShown else { return }
-                started = true
-                web.load(URLRequest(url: url))
-            }
-            Task { @MainActor [weak context] in
-                if let context, context.isLoaded { try? await context.loadBackgroundContent() }
-                navigate()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { navigate() }
-        } else {
-            // Ensure the extension's background service worker is awake and has registered
-            // runtime.onConnect / storage.onChanged listeners before loading the popup page.
-            // Bounded to 1.5s so an extension without background content never stalls popup display.
-            Task { @MainActor [weak self, weak web, weak popover, weak context] in
-                if let context, context.isLoaded {
-                    await withTaskGroup(of: Void.self) { group in
-                        group.addTask { @MainActor in
-                            try? await context.loadBackgroundContent()
-                        }
-                        group.addTask {
-                            try? await Task.sleep(nanoseconds: 1_500_000_000)
-                        }
-                        _ = await group.next()
-                        group.cancelAll()
-                    }
-                }
-                guard let self, let web, let popover,
-                      web === self.webView, popover === self.popover, popover.isShown else { return }
-                web.load(URLRequest(url: url))
-            }
-
+        // Ensure the extension's background service worker / page is awake and has registered
+        // runtime.onConnect / storage.onChanged listeners before loading the popup page.
+        // Leaving a task group still joins its children; WebKit's callback can outlive
+        // cancellation, so a DispatchWorkItem deadline owns navigation directly.
+        _ = boundWorkerWait
+        var started = false
+        let navigate: @MainActor () -> Void = { [weak self, weak web, weak popover] in
+            guard !started, let self, let web, let popover,
+                  web === self.webView, popover === self.popover, popover.isShown else { return }
+            started = true
+            self.wakeDeadlineItem?.cancel()
+            self.wakeDeadlineItem = nil
+            web.load(URLRequest(url: url))
         }
+        Task { @MainActor [weak context] in
+            if let context, context.isLoaded { try? await context.loadBackgroundContent() }
+            navigate()
+        }
+        let deadlineItem = DispatchWorkItem {
+            MainActor.assumeIsolated { navigate() }
+        }
+        wakeDeadlineItem = deadlineItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: deadlineItem)
 
         // Guaranteed reveal fallback for slow-loading popups.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self, weak popover] in
-            guard let self, let popover, popover === self.popover else { return }
-            self.measure()
-            self.reveal()
+        let revealItem = DispatchWorkItem { [weak self, weak popover] in
+            MainActor.assumeIsolated {
+                guard let self, let popover, popover === self.popover else { return }
+                self.measure(force: true)
+                self.reveal()
+            }
         }
+        revealFallbackItem = revealItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: revealItem)
         return true
     }
 
@@ -333,6 +324,10 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
     }
 
     private func teardown() {
+        wakeDeadlineItem?.cancel()
+        wakeDeadlineItem = nil
+        revealFallbackItem?.cancel()
+        revealFallbackItem = nil
         measureTimer?.invalidate()
         measureTimer = nil
         activeNativeMessagingTokens.removeAll()
@@ -485,6 +480,15 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
             openOutOfPopup(navigationAction.request.url)
             return
         }
+        if navigationAction.targetFrame?.isMainFrame == true,
+           navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           scheme == "https" || scheme == "http" {
+            decisionHandler(.cancel)
+            openOutOfPopup(url)
+            return
+        }
         decisionHandler(.allow)
     }
 
@@ -498,8 +502,10 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
             return
         }
         #endif
-        guard let url, let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http" else { return }
+        guard let url, let scheme = url.scheme?.lowercased() else { return }
+        let isWebURL = scheme == "https" || scheme == "http"
+        let isOwnExtensionPage = (context != nil && url.scheme == context?.baseURL.scheme && url.host == context?.baseURL.host)
+        guard isWebURL || isOwnExtensionPage else { return }
         guard let win = VerticalController.focusedWindow ?? VerticalController.openWindows.first else { return }
         let tab = win.addTabFromExtension(url.absoluteString, pinned: false)
         win.activateFromExtension(tab)
@@ -524,6 +530,8 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
       const parsePx = (v) => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; };
       const declaredW = Math.max(parsePx(ds.width), parsePx(bs.width), parsePx(ds.minWidth), parsePx(bs.minWidth));
       const declaredH = Math.max(parsePx(ds.height), parsePx(bs.height), parsePx(ds.minHeight), parsePx(bs.minHeight));
+      const emptyUnmounted = !b.children.length && !b.innerText.trim() && !declaredW && !declaredH;
+      if (emptyUnmounted) return [0, 0];
       const w = Math.min(800, Math.max(260, Math.ceil(Math.max(declaredW, b.scrollWidth, d.scrollWidth))));
       const h = Math.min(600, Math.max(120, Math.ceil(Math.max(declaredH, b.scrollHeight, d.scrollHeight))));
       return [w, h];

@@ -787,14 +787,29 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     var isPrivateWindow: Bool { privateBrowsing }
 
     @available(macOS 15.4, *)
-    func addTabFromExtension(_ url: String, pinned: Bool = false, spaceID targetSpaceID: String? = nil) -> any WKWebExtensionTab {
-        return addTab(url, pinned: pinned, space: targetSpaceID)
+    func addTabFromExtension(_ url: String, pinned: Bool = false, spaceID targetSpaceID: String? = nil, active: Bool = true) -> any WKWebExtensionTab {
+        return addTab(url, pinned: pinned, space: targetSpaceID, active: active)
     }
 
     @available(macOS 15.4, *)
     func activateFromExtension(_ tab: any WKWebExtensionTab) {
         if let t = tab as? Tab { activate(t) }
     }
+
+    #if VERTICAL_ISOLATED_BUILD
+    @available(macOS 15.4, *)
+    private func resolvePresentedPopup(for action: WKWebExtension.Action?) -> (popover: NSPopover, webView: WKWebView)? {
+        if ExtensionPopupHost.shared.isShown,
+           let hostPopover = ExtensionPopupHost.shared.popover,
+           let hostWebView = ExtensionPopupHost.shared.webView {
+            return (hostPopover, hostWebView)
+        }
+        if let pop = action?.popupPopover, let web = action?.popupWebView {
+            return (pop, web)
+        }
+        return nil
+    }
+    #endif
     private var spaceID: String { config["activeSpaceId"] as? String ?? "space-general" }
     private var chromeLayout: ChromeLayout {
         (config["chromeLayout"] as? String).flatMap(ChromeLayout.init(rawValue:)) ?? .normal
@@ -1781,8 +1796,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
         }
         if CommandLine.arguments.contains("--qa-open-theme-dial") {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            if CommandLine.arguments.contains("--qa-offscreen") {
+                window.setFrameOrigin(NSPoint(x: -16000, y: -16000))
+                window.orderBack(nil)
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.saveQASnapshot("theme-dial-gui.png")
             }
@@ -1989,6 +2009,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if CommandLine.arguments.contains("--qa-cws-direct") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     Task { @MainActor in await self.runQACWSDirectSuite() }
+                }
+            }
+            if !isAdditionalWindow, CommandLine.arguments.contains("--qa-ext-b48") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    Task { @MainActor in await self.runQAExtensionB48Suite() }
                 }
             }
             if !isAdditionalWindow, CommandLine.arguments.contains("--qa-media-permissions") {
@@ -3082,7 +3107,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func addTab(_ url: String, pinned: Bool = false, space: String? = nil, favorite: String? = nil,
-                        existingConfiguration: WKWebViewConfiguration? = nil) -> Tab {
+                        existingConfiguration: WKWebViewConfiguration? = nil, active: Bool = true) -> Tab {
         let title = url == newTabURL ? "Nueva pestaña" : url == settingsURL ? "Ajustes" : url == cardsURL ? "Tarjetas del Espacio" : url
         let targetSpace = space ?? spaceID
         var model: JSON = ["id": UUID().uuidString, "spaceId": targetSpace, "url": url,
@@ -3098,7 +3123,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             bindWebView(page, to: tab)
         }
         tabs.append(tab)
-        activate(tab)
+        if active {
+            activate(tab)
+        } else if navigableTabURL(url) != nil {
+            loadIfNeeded(tab)
+            changedCoalesced()
+        } else {
+            changedCoalesced()
+        }
         return tab
     }
 
@@ -3331,7 +3363,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func loadIfNeeded(_ tab: Tab) {
-        guard !tab.loaded, let address = tab.data["url"] as? String, let url = externalURL(address) else { return }
+        guard !tab.loaded, let address = tab.data["url"] as? String, let url = navigableTabURL(address) else { return }
         let tabSpace = (tab.data["spaceId"] as? String) ?? spaceID
         if tab.web == nil { bindWebView(makeExternalWebView(forSpace: tabSpace), to: tab) }
         tab.loaded = true
@@ -3352,7 +3384,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     @discardableResult
     private func loadExternal(_ url: URL, in web: WKWebView) -> WKNavigation? {
         prepareUserAgent(for: url, in: web)
-        applyContentRules(for: url, in: web)
+        if externalURL(url.absoluteString) != nil {
+            applyContentRules(for: url, in: web)
+        }
         if qaInteractive, let host = url.host, host.hasSuffix(".vertical.test") {
             let labels = ["github.vertical.test": "GitHub", "google.vertical.test": "Google",
                           "youtube.vertical.test": "YouTube", "x.vertical.test": "X / Twitter",
@@ -3896,13 +3930,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func syncAuthoritativeURL(_ url: URL, for tab: Tab, scheduleSave: Bool = false) {
         let raw = url.absoluteString
-        guard externalURL(raw) != nil else { return }
+        guard navigableTabURL(raw) != nil else { return }
         var didChange = false
         if (tab.data["url"] as? String) != raw {
             tab.data["url"] = raw
             didChange = true
         }
-        if !privateBrowsing, let favURL = tab.data["favoriteUrl"] as? String,
+        if !privateBrowsing, externalURL(raw) != nil,
+           let favURL = tab.data["favoriteUrl"] as? String,
            var favorites = config["favorites"] as? [JSON],
            let idx = favorites.firstIndex(where: { sameURL($0["url"] as? String, favURL) }) {
             let durable = SessionStore.durableURL(raw)
@@ -4014,6 +4049,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         return url
     }
 
+    private func navigableTabURL(_ value: String) -> URL? {
+        if let url = externalURL(value) { return url }
+        if !privateBrowsing, #available(macOS 15.4, *),
+           let url = URL(string: value),
+           url.scheme?.lowercased() == "webkit-extension",
+           url.user == nil, url.password == nil, url.port == nil,
+           WebExtensionHelper.shared.isLoadedExtensionURL(url) {
+            return url
+        }
+        return nil
+    }
+
     private func address(_ raw: String) throws -> URL {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = externalURL(value) { return url }
@@ -4056,7 +4103,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if let address = tab.data["url"] as? String, let title = internalTabTitle(address) {
             value["title"] = title
         }
-        let url = externalURL(tab.data["url"] as? String ?? "")
+        let urlStr = tab.data["url"] as? String ?? ""
+        let url = externalURL(urlStr)
+        let navURL = url ?? navigableTabURL(urlStr)
         if let url, let host = url.host {
             let fav = value["favicon"] as? String
             if fav?.hasPrefix("data:image/") == true {
@@ -4068,9 +4117,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 value["favicon"] = LocalFaviconHelper.fallbackIcon(for: host)
             }
         }
-        value["canGoBack"] = url != nil && (tab.web?.canGoBack == true || (tab.data["returnsToNewTab"] as? Bool == true))
+        value["canGoBack"] = navURL != nil && (tab.web?.canGoBack == true || (tab.data["returnsToNewTab"] as? Bool == true))
         value["canGoForward"] = tab.web?.canGoForward == true
-        value["isLoading"] = url != nil && tab.web?.isLoading == true
+        value["isLoading"] = navURL != nil && tab.web?.isLoading == true
         value["zoomPercent"] = Int((tab.web?.pageZoom ?? 1) * 100)
         value["domain"] = url?.host ?? ""
         value["isSecure"] = url?.scheme == "https"
@@ -4425,8 +4474,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     isFreshBitwardenTrial: meta["isFreshBitwardenTrial"] as? Bool ?? false,
                     isBundled: meta["isBundled"] as? Bool ?? false,
                     compatibilityWarning: meta["compatibilityWarning"] as? String,
-                    permissions: meta["requestedPermissions"] as? [String] ?? [],
-                    hostPermissions: meta["requestedPatterns"] as? [String] ?? []
+                    permissions: meta["grantedPermissions"] as? [String] ?? meta["requestedPermissions"] as? [String] ?? [],
+                    hostPermissions: meta["grantedHosts"] as? [String] ?? meta["requestedPatterns"] as? [String] ?? []
                 )
             }
             if bState.extensions != nextExtensions { bState.extensions = nextExtensions }
@@ -5323,7 +5372,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let visible = Set(displayed.map(\.id)).union(active.map { [$0.id] } ?? [])
         updateHibernationVisibility(visible, now: ProcessInfo.processInfo.systemUptime)
         let pages: [WKWebView] = settings ? [] : displayed.compactMap { tab in
-            tab.localPDF != nil || externalURL(tab.data["url"] as? String ?? "") != nil ? tab.web : nil
+            tab.localPDF != nil || navigableTabURL(tab.data["url"] as? String ?? "") != nil ? tab.web : nil
         }
         let transitionDir = pendingSpaceTransitionDirection
         pendingSpaceTransitionDirection = 0
@@ -7850,8 +7899,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         onboardingModel?.onSkip?()
         if !CommandLine.arguments.contains("--qa-offscreen") {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            if CommandLine.arguments.contains("--qa-offscreen") {
+                window.setFrameOrigin(NSPoint(x: -16000, y: -16000))
+                window.orderBack(nil)
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            }
         }
         _ = try? dispatch("setConfig", ["sidebarMode", "compact"])
         _ = try? dispatch("setConfig", ["hoverExpand", true])
@@ -14363,8 +14417,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         let offscreen = CommandLine.arguments.contains("--qa-render-lab")
         if !offscreen {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            if CommandLine.arguments.contains("--qa-offscreen") {
+                window.setFrameOrigin(NSPoint(x: -16000, y: -16000))
+                window.orderBack(nil)
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            }
         }
         let initialSpaceID = spaceID
 
@@ -15525,8 +15584,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             let screenPt = NSPoint(x: screenRect.midX, y: screenRect.midY)
             let winPt = window.convertPoint(fromScreen: screenPt)
             fputs("[QA_CMDK_HISTORY INFO] clicking AX row screenRect=\(NSStringFromRect(screenRect)) winPt=\(NSStringFromPoint(winPt)) winFrame=\(NSStringFromRect(window.frame))\n", stderr)
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            if CommandLine.arguments.contains("--qa-offscreen") {
+                window.setFrameOrigin(NSPoint(x: -16000, y: -16000))
+                window.orderBack(nil)
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            }
             clickedByMouse = true
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                 if let ev = NSEvent.mouseEvent(with: type, location: winPt, modifierFlags: [],
@@ -16553,11 +16617,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     if testsDiagnostics && cycle == 2 { diagnostic.arm() }
                     showExtensionPopup(bwId)
                     guard let action = context.action(for: tab),
-                          let popup = action.popupPopover, popup.isShown,
-                          let web = action.popupWebView else {
+                          let presented = resolvePresentedPopup(for: action),
+                          presented.popover.isShown else {
                         check(false, "toolbar popup not shown")
                         break
                     }
+                    let popup = presented.popover
+                    let web = presented.webView
                     var login = false
                     var responded = false
                     var pending = false
@@ -16648,7 +16714,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     window.makeKeyAndOrderFront(nil)
                     if WebExtensionHelper.shared.presentPopup(forExtensionID: bwId, in: active,
                                                               relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                       let action = ctx.action(for: active), let pop = action.popupPopover, let pv = action.popupWebView {
+                       let presented = resolvePresentedPopup(for: ctx.action(for: active)) {
+                        let pop = presented.popover
+                        let pv = presented.webView
                         for _ in 0..<15 where pv.isLoading { try? await Task.sleep(for: .milliseconds(250)) }
                         try? await Task.sleep(for: .seconds(1))
                         pv.evaluateJavaScript("""
@@ -16690,7 +16758,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 window.makeKeyAndOrderFront(nil)
                 if WebExtensionHelper.shared.presentPopup(forExtensionID: bwId, in: active,
                                                           relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                   let action = ctx.action(for: active), let pop = action.popupPopover, let pv = action.popupWebView {
+                   let presented = resolvePresentedPopup(for: ctx.action(for: active)) {
+                    let pop = presented.popover
+                    let pv = presented.webView
                     for _ in 0..<20 where pv.isLoading { try? await Task.sleep(for: .milliseconds(250)) }
                     try? await Task.sleep(for: .seconds(1.5))
                     var rendered = false
@@ -16786,9 +16856,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     window.makeKeyAndOrderFront(nil)
                     if WebExtensionHelper.shared.presentPopup(forExtensionID: bwId, in: active,
                                                               relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                       let action = ctx.action(for: active),
-                       let popover = action.popupPopover,
-                       let pv = action.popupWebView {
+                       let presented = resolvePresentedPopup(for: ctx.action(for: active)) {
+                        let popover = presented.popover
+                        let pv = presented.webView
                         for _ in 0..<15 where pv.isLoading { try? await Task.sleep(for: .milliseconds(250)) }
                         try? await Task.sleep(for: .seconds(1))
                         var introSeen = false
@@ -17011,6 +17081,168 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     @MainActor
+    private func runQAExtensionB48Suite() async {
+        defer { NSApp.terminate(nil) }
+        guard #available(macOS 15.4, *), profile.isQA, let fixture = persistenceQA else {
+            fputs("[QA_EXT_B48] FAIL requires isolated QA profile and persistence directory\n", stderr)
+            exit(1)
+        }
+        var passed = 0
+        var failed = 0
+        func check(_ ok: Bool, _ label: String) {
+            if ok { passed += 1 } else { failed += 1 }
+            fputs("[QA_EXT_B48] \(ok ? "PASS" : "FAIL") \(label)\n", stderr)
+        }
+
+        let helper = WebExtensionHelper.shared
+        let bridge = NativeMessagingBridge.shared
+
+        // 1. iCloud Passwords fail-closed 403 policy when binary lacks Apple entitlement
+        let appleHost = NativeMessagingHostManifestLocator.applePasswordManagerHostName
+        check(!NativeMessagingHostManifestLocator.hasApplePasswordsHostAuthorization(),
+              "Unentitled QA binary reports hasApplePasswordsHostAuthorization() == false")
+        check(!bridge.hasAuthorizedHost(named: appleHost),
+              "NativeMessagingBridge keeps \(appleHost) unauthorized (fail-closed 403)")
+        if case .deny(let code, _) = ExtensionCompatibilityEngine.shared.evaluateNativeMessage(
+            extensionID: NativeMessagingHostManifestLocator.appleICloudPasswordsExtensionID,
+            applicationIdentifier: appleHost
+        ) {
+            check(code == 403, "ExtensionCompatibilityEngine returns 403 for \(appleHost)")
+        } else {
+            check(false, "ExtensionCompatibilityEngine returns 403 for \(appleHost)")
+        }
+
+        // 2. MV3 DNR + scripting permission preservation & host toggling
+        do {
+            let mv3Dir = fixture.directory.appendingPathComponent("qa-b48-mv3-dnr", isDirectory: true)
+            try FileManager.default.createDirectory(at: mv3Dir, withIntermediateDirectories: true)
+            try """
+            {
+              "manifest_version": 3,
+              "name": "QA B48 DNR",
+              "version": "1.0.0",
+              "permissions": ["declarativeNetRequest", "scripting", "storage"],
+              "host_permissions": ["<all_urls>"],
+              "background": { "service_worker": "sw.js" },
+              "action": { "default_popup": "popup.html" }
+            }
+            """.write(to: mv3Dir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+            try "self.addEventListener('install', () => {});".write(to: mv3Dir.appendingPathComponent("sw.js"), atomically: true, encoding: .utf8)
+            try "<!doctype html><html><head></head><body><div id='mv3ok'>OK</div></body></html>".write(
+                to: mv3Dir.appendingPathComponent("popup.html"), atomically: true, encoding: .utf8
+            )
+            let ticket = try await helper.stageExtensionFromFolder(folderURL: mv3Dir)
+            _ = try await helper.confirmInstallExtension(ticket)
+            let extID = ticket.id
+            let installedEntry = helper.listExtensions().first { ($0["id"] as? String) == extID }
+            check((installedEntry?["isLoaded"] as? Bool) == true && helper.context(forExtensionID: extID)?.isLoaded == true,
+                  "MV3 DNR+scripting extension installed & loaded")
+
+            try await helper.setAllSitesAccess(id: extID, granted: false)
+            let ctxAfterRevoke = helper.context(forExtensionID: extID)
+            check(ctxAfterRevoke?.hasPermission(.scripting) == true &&
+                  ctxAfterRevoke?.hasPermission(.declarativeNetRequestWithHostAccess) == false,
+                  "Revoking all-sites access strips declarativeNetRequestWithHostAccess while preserving manifest scripting")
+
+            try await helper.setSiteAccess(id: extID, host: "example.com", granted: true)
+            let ctxAfterSite = helper.context(forExtensionID: extID)
+            let listed = helper.listExtensions().first { ($0["id"] as? String) == extID }
+            let listedHosts = listed?["grantedHosts"] as? [String] ?? []
+            let listedPerms = listed?["grantedPermissions"] as? [String] ?? []
+            check(ctxAfterSite?.hasPermission(.declarativeNetRequestWithHostAccess) == true &&
+                  listedHosts.contains("*://example.com/*") &&
+                  listedPerms.contains("scripting"),
+                  "Site-level grant restores declarativeNetRequestWithHostAccess and populates grantedHosts/grantedPermissions")
+
+            // 3. Isolated Space controller + PopupHost toggle-off + background tab + extension URL history exclusion
+            let spaceUUID = UUID()
+            let ds = WKWebsiteDataStore.nonPersistent()
+            let scopedCtrl = helper.extensionController(forIsolatedSpace: spaceUUID, dataStore: ds)
+            for _ in 0..<40 where helper.context(forExtensionID: extID, spaceStoreID: spaceUUID)?.isLoaded != true {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            check(scopedCtrl.extensionContexts.count >= 1 &&
+                  helper.context(forExtensionID: extID, spaceStoreID: spaceUUID)?.isLoaded == true,
+                  "Isolated space controller loads extension context asynchronously")
+
+            if CommandLine.arguments.contains("--qa-offscreen") {
+                window.setFrameOrigin(NSPoint(x: -16000, y: -16000))
+                window.orderBack(nil)
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            }
+            let anchorRect = NSRect(x: 40, y: 40, width: 24, height: 24)
+            let opened = helper.presentPopup(forExtensionID: extID, in: active, relativeTo: anchorRect, of: root)
+            let presented = resolvePresentedPopup(for: ctxAfterSite?.action(for: active))
+            check(opened && presented?.popover.isShown == true && ExtensionPopupHost.shared.isShown,
+                  "ExtensionPopupHost presents MV3 popup")
+            let toggledOff = helper.presentPopup(forExtensionID: extID, in: active, relativeTo: anchorRect, of: root)
+            check(toggledOff && !ExtensionPopupHost.shared.isShown,
+                  "Clicking same extension action toggles popup closed")
+
+            if let popupURL = ctxAfterSite.flatMap({ ExtensionPopupHost.popupURL(for: $0) }) {
+                let prevActive = active?.id
+                let prevHistoryCount = history.count
+                let bgTab = addTabFromExtension(popupURL.absoluteString, pinned: false, active: false)
+                try? await Task.sleep(for: .milliseconds(350))
+                check(active?.id == prevActive && (bgTab as? Tab)?.loaded == true && history.count == prevHistoryCount,
+                      "Extension tab opens cleanly in background via navigableTabURL without stealing focus or polluting history")
+            } else {
+                check(false, "Resolved popup URL for navigableTabURL test")
+            }
+            try? helper.removeExtension(id: extID)
+        } catch {
+            check(false, "MV3 DNR & popup checks failed: \(error.localizedDescription)")
+        }
+
+        // 4. MV2 adaptation + browser_action icon + load cleanly in WebKit
+        do {
+            let mv2Dir = fixture.directory.appendingPathComponent("qa-b48-mv2", isDirectory: true)
+            try FileManager.default.createDirectory(at: mv2Dir, withIntermediateDirectories: true)
+            // 1x1 PNG icon
+            let pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            try Data(base64Encoded: pngBase64)!.write(to: mv2Dir.appendingPathComponent("icon.png"))
+            try """
+            {
+              "manifest_version": 2,
+              "name": "QA B48 MV2",
+              "version": "1.2.3",
+              "permissions": ["storage"],
+              "background": { "page": "bg.html", "persistent": false },
+              "browser_action": { "default_popup": "popup.html", "default_icon": "icon.png" },
+              "web_accessible_resources": ["overlay.html"]
+            }
+            """.write(to: mv2Dir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+            try "<!doctype html><html><head><title>BG</title></head><body><script src='bg.js'></script></body></html>".write(
+                to: mv2Dir.appendingPathComponent("bg.html"), atomically: true, encoding: .utf8
+            )
+            try "window.__mv2BgLoaded = true;".write(to: mv2Dir.appendingPathComponent("bg.js"), atomically: true, encoding: .utf8)
+            try "<!doctype html><html><head data-x='1'></head><body><div>MV2</div></body></html>".write(
+                to: mv2Dir.appendingPathComponent("popup.html"), atomically: true, encoding: .utf8
+            )
+            try "<!doctype html><html><head></head><body><div>WAR</div></body></html>".write(
+                to: mv2Dir.appendingPathComponent("overlay.html"), atomically: true, encoding: .utf8
+            )
+            let ticket = try await helper.stageExtensionFromFolder(folderURL: mv2Dir)
+            _ = try await helper.confirmInstallExtension(ticket)
+            let adaptedMeta = try await helper.adaptExistingExtension(id: ticket.id)
+            let listedMV2 = helper.listExtensions().first { ($0["id"] as? String) == ticket.id }
+            let mv2Ctx = helper.context(forExtensionID: ticket.id)
+            let adapted = (adaptedMeta["isAdapted"] as? Bool == true) && (listedMV2?["isAdapted"] as? Bool == true)
+            let iconPresent = (listedMV2?["iconPath"] as? String)?.hasSuffix("icon.png") == true
+            check(adapted && iconPresent && mv2Ctx?.isLoaded == true,
+                  "MV2 extension adapts (v7), resolves browser_action string icon, and loads in WKWebExtensionController (adapted=\(adapted) icon=\(iconPresent) loaded=\(mv2Ctx?.isLoaded ?? false))")
+            try? helper.removeExtension(id: ticket.id)
+        } catch {
+            check(false, "MV2 install/load failed: \(error.localizedDescription)")
+        }
+
+        fputs("[QA_EXT_B48_SUMMARY] passed=\(passed) failed=\(failed)\n", stderr)
+        if failed > 0 { exit(1) }
+    }
+
+    @MainActor
     private func runQABitwardenDiagSuite() async {
         defer { NSApp.terminate(nil) }
         guard #available(macOS 15.4, *), profile.isQA, persistenceQA != nil,
@@ -17121,7 +17353,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 try? await ctx.loadBackgroundContent()
                 try? await Task.sleep(for: .seconds(1))
                 if helper.presentPopup(forExtensionID: ticket.id, in: active, relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                   let act = ctx.action(for: active), let pop = act.popupPopover, let pv = act.popupWebView {
+                   let presented = resolvePresentedPopup(for: ctx.action(for: active)) {
+                    let pop = presented.popover
+                    let pv = presented.webView
                     for s in 1...5 {
                         try? await Task.sleep(for: .seconds(1))
                         var js = "no-callback"
@@ -17155,10 +17389,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 _ = try await helper.confirmInstallExtension(ticket)
                 guard let ctx = helper.context(forExtensionID: ticket.id),
                       helper.presentPopup(forExtensionID: ticket.id, in: active, relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                      let act = ctx.action(for: active), let pop = act.popupPopover, let pv = act.popupWebView else {
+                      let presented = resolvePresentedPopup(for: ctx.action(for: active)) else {
                     print("SYN_POPUP FAIL open")
                     return
                 }
+                let pop = presented.popover
+                let pv = presented.webView
                 for s in 1...6 {
                     try? await Task.sleep(for: .seconds(1))
                     var js = "no-callback"
@@ -17253,9 +17489,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 }
                 if helper.presentPopup(forExtensionID: id, in: active,
                                        relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                   let action = context.action(for: active),
-                   let popover = action.popupPopover,
-                   let pv = action.popupWebView {
+                   let presented = resolvePresentedPopup(for: context.action(for: active)) {
+                    let popover = presented.popover
+                    let pv = presented.webView
                     for tick in 1...10 {
                         try? await Task.sleep(for: .seconds(1))
                         var js = "no-callback"
@@ -17289,12 +17525,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             for index in 1...3 {
                 guard helper.presentPopup(forExtensionID: id, in: active,
                                           relativeTo: NSRect(x: 40, y: 40, width: 20, height: 20), of: root),
-                      let action = context.action(for: active),
-                      let popover = action.popupPopover else {
+                      let presented = resolvePresentedPopup(for: context.action(for: active)) else {
                     check(false, "popup opens")
                     return
                 }
-                let popupView = action.popupWebView
+                let popover = presented.popover
+                let popupView: WKWebView? = presented.webView
                 weak var weakPopupView = popupView
                 let configured = popupView?.configuration.applicationNameForUserAgent == expectedName
                 let usesContextURL = popupView?.url?.scheme == context.baseURL.scheme
@@ -18113,11 +18349,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             autoFillEpoch = UUID()
             exitGrabMode()
         }
-        guard webView !== shell, let url = webView.url, externalURL(url.absoluteString) != nil,
+        guard webView !== shell, let url = webView.url, navigableTabURL(url.absoluteString) != nil,
               let tab = tabs.first(where: { $0.web === webView }), tab.loaded else { return }
         if navigation != nil && tab.sessionRestoreNavigation === navigation {
-            if !privateBrowsing { tab.historyDocumentURL = SessionStore.durableURL(url.absoluteString) }
-        } else {
+            if !privateBrowsing, externalURL(url.absoluteString) != nil {
+                tab.historyDocumentURL = SessionStore.durableURL(url.absoluteString)
+            }
+        } else if externalURL(url.absoluteString) != nil {
             recordHistoryVisit(url, in: tab, title: nil)
         }
         let prevOrigin = SiteIdentity.origin(URL(string: tab.data["url"] as? String ?? ""))
