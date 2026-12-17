@@ -1,10 +1,10 @@
 # Vertical macOS Distribution & Updates Guide
 
-[Build 45](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build45) is the current public Pre-Alpha DMG and uses ad hoc signing. Its public HTTPS Sparkle feed is active. B46 is a local Developer ID–signed, notarized candidate. See [installation](../INSTALLATION.md) for the public download.
+[Build 47](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build47) (`0.1.0`, `CFBundleVersion = 47`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) remains pointed at B47. Build 48 (`CFBundleVersion = 48`) is local development work (Sparkle UX verification and opt-in private local channel); no B48 public release or feed update is published. See [installation](../INSTALLATION.md) for the public download.
 
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).
-- **Build Number (`CFBundleVersion`)**: strictly monotonic positive integer (`2`, `3`, ..., `41`, `42`, `43`), configured via `Scripts/build-app.sh --version 0.1.0 --build-number <N>`.
+- **Build Number (`CFBundleVersion`)**: strictly monotonic positive integer (`47` for public B47; `48`+ for B48 and subsequent builds), configured via `Scripts/build-app.sh --version 0.1.0 --build-number <N>` (defaults to `48`).
 - **Channel Label**: `Pre-Alpha` is displayed as a separate UI pill in `Settings > About`, never embedded inside `CFBundleShortVersionString`, preserving Sparkle version comparison semantics.
 - **Bundle Identifier & Profile Continuity**: `com.vertical.webkit` and `~/Library/Application Support/Vertical WebKit` remain unchanged across updates.
 
@@ -14,12 +14,17 @@
   - `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` default to `false` (strictly opt-in).
   - Sparkle system-profile reporting is disabled (`sendsSystemProfile = false`, `SUEnableSystemProfiling = false`).
   - `SUFeedURL` (HTTPS-only) and `SUPublicEDKey` are omitted from `Info.plist` unless explicitly provided at build time (`--feed-url`, `--public-ed-key`), so unconfigured builds never contact an inactive or invented endpoint.
-  - Before Sparkle relaunches for an update, Vertical flushes pending session writes. A successful install alone does not establish full profile or credential continuity.
+  - Before Sparkle relaunches for an update, Vertical synchronously flushes pending session, history, and clean-shutdown markers across open windows.
+- **Opt-In Private Local Channel**:
+  - Strictly disabled by default (`VerticalPrivateUpdateChannelEnabled = false`).
+  - Never modifies the public `SUFeedURL` or `gh-pages` feed.
+  - Requires a valid 32-byte `SUPublicEDKey` in `Info.plist` and accepts only `https://` or local loopback (`http://127.0.0.1:<port>/...`, `http://localhost:<port>/...`, `http://[::1]:<port>/...`) feed URLs.
+  - Local staging and verification use `Scripts/release/private-channel.sh`, which enforces Developer ID Application + Hardened Runtime signatures (unless `--allow-adhoc-qa` is passed for isolated QA), monotonic build numbers (`>= 48`), EdDSA archive/appcast verification, and tamper rejection.
 
 ## 3. Free HTTPS Hosting & Versioned URLs
 - **Stable Appcast Feed URL (Owner-Controlled)**: `https://luiiher.github.io/Vertical/updates/appcast.xml` served over HTTPS via GitHub Pages on `LuiiHer/Vertical` (HTTPS enforced; publish the appcast only after its enclosure is downloadable).
 - **Versioned Enclosure URLs (No `/latest/download`)**:
-  `https://github.com/LuiiHer/Vertical/releases/download/v<X.Y.Z>-build<N>/Vertical-<X.Y.Z>-b<N>.zip`
+  `https://github.com/LuiiHer/Vertical/releases/download/v<X.Y.Z>-build<N>/Vertical-<X.Y.Z>-build<N>-arm64.zip`
   Using explicit versioned release tags prevents `/latest/download` redirect drift across pre-releases, staged rollouts, and rollbacks.
 
 ## 4. EdDSA Key Custody & Recovery

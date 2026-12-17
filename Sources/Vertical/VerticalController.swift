@@ -400,7 +400,7 @@ final class PageHostView: NSView, PageInputHost {
     }
 }
 
-final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate,
+final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation,
                                 WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     private let privateBrowsing: Bool
     private weak var regularWindow: VerticalController?
@@ -7627,23 +7627,50 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         UpdateManager.shared.checkForUpdates()
     }
 
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(checkForUpdatesAction) {
+            return UpdateManager.shared.canCheckForUpdates
+        }
+        return true
+    }
+
     private func wireUpdateActions() {
         let mgr = UpdateManager.shared
-        mgr.onStatusChanged = { [weak self] in
-            self?.syncUpdateState()
+        mgr.onStatusChanged = {
+            for controller in VerticalController.openWindows {
+                controller.syncUpdateState()
+            }
         }
-        mgr.onWillRelaunchForUpdate = { [weak self] in
-            self?.persist()
-            self?.persistQueue.sync {}
+        mgr.onWillRelaunchForUpdate = {
+            for controller in VerticalController.openWindows {
+                controller.pendingPersistWork?.cancel()
+                controller.pendingPersistWork = nil
+                controller.persist()
+                controller.persistQueue.sync {}
+                controller.historyStore?.flush()
+                if !controller.privateBrowsing && !controller.qa && controller.mayWriteSession,
+                   let root = controller.profile.root {
+                    CrashRecovery.markClean(in: root)
+                }
+            }
         }
         browserState.onCheckForUpdates = {
             UpdateManager.shared.checkForUpdates()
+        }
+        browserState.onInstallPendingUpdateNow = {
+            UpdateManager.shared.installPendingUpdateNow()
         }
         browserState.onSetAutomaticUpdateChecks = { enabled in
             UpdateManager.shared.automaticChecksEnabled = enabled
         }
         browserState.onSetAutomaticUpdateDownloads = { enabled in
             UpdateManager.shared.automaticDownloadsEnabled = enabled
+        }
+        browserState.onSetPrivateUpdateChannelEnabled = { enabled in
+            UpdateManager.shared.privateChannelEnabled = enabled
+        }
+        browserState.onApplyPrivateUpdateFeedURL = { url in
+            _ = UpdateManager.shared.setPrivateFeedURL(url)
         }
         browserState.onDropLocalPDFs = { [weak self] urls in
             self?.openLocalPDFs(urls)
@@ -7655,9 +7682,17 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let mgr = UpdateManager.shared
         browserState.appShortVersion = mgr.shortVersion
         browserState.appBuildVersion = mgr.buildVersion
+        browserState.updateChannelKind = mgr.activeChannel
         browserState.isUpdateFeedConfigured = mgr.isFeedConfigured
+        browserState.hasValidUpdatePublicKey = mgr.hasValidPublicEDKey
+        browserState.canCheckForUpdates = mgr.canCheckForUpdates
         browserState.automaticUpdateChecks = mgr.automaticChecksEnabled
         browserState.automaticUpdateDownloads = mgr.automaticDownloadsEnabled
+        browserState.pendingInstallOnQuitVersion = mgr.pendingInstallOnQuitVersion
+        browserState.privateUpdateChannelEnabled = mgr.privateChannelEnabled
+        browserState.privateUpdateFeedURL = mgr.privateFeedURL
+        browserState.privateUpdateFeedback = mgr.privateChannelFeedback
+        browserState.privateUpdateFeedbackIsError = mgr.privateChannelFeedbackIsError
         browserState.updateStatusMessage = mgr.statusMessage
     }
 
