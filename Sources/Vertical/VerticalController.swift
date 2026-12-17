@@ -13408,36 +13408,48 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             check(false, "Bitwarden host rejects unverified/non-CRX3 extension (wrong error: \(error))")
         }
 
-        do {
-            _ = try await NativeMessagingBridge.shared.sendSingleMessage(
-                ["x": 1],
-                applicationIdentifier: "com.apple.passwordmanager",
-                for: extContext,
-                verifiedExtensionID: "pejdijmoenmkgeppbflobdenhhabjlaj",
-                isPublisherCRX3: true,
-                hasSourceSHA256: true
-            )
-            check(false, "iCloud Passwords host remains denied fail-closed")
-        } catch NativeMessagingBridgeError.hostNotAuthorized {
-            check(true, "iCloud Passwords host remains denied fail-closed")
-        } catch {
-            check(false, "iCloud Passwords host remains denied fail-closed (wrong error: \(error))")
+        let appleHost = NativeMessagingHostManifestLocator.iCloudPasswordsHostName
+        let appleID = NativeMessagingHostManifestLocator.iCloudPasswordsExtensionID
+        check(NativeMessagingBridge.shared.hasAuthorizedHost(named: appleHost),
+              "iCloud Passwords is routed through the verified native messaging bridge")
+
+        for (id, publisher, hasSHA, label) in [
+            (verifiedID, true, true, "another publisher extension"),
+            (appleID, false, true, "an unpacked copy claiming the Apple ID"),
+            (appleID, true, false, "an install without CRX provenance"),
+            (appleID, true, true, "an install without verified package contents")
+        ] {
+            do {
+                _ = try await NativeMessagingBridge.shared.authorizedHost(
+                    named: appleHost, for: extContext, verifiedExtensionID: id,
+                    isPublisherCRX3: publisher, hasSourceSHA256: hasSHA
+                )
+                check(false, "iCloud Passwords rejects \(label)")
+            } catch NativeMessagingBridgeError.extensionIdentityInvalid {
+                check(true, "iCloud Passwords rejects \(label)")
+            } catch {
+                check(false, "iCloud Passwords rejects \(label) (wrong error: \(error))")
+            }
         }
 
-        // 3b. Read-only genuine Bitwarden manifest & code signature verification
         do {
-            let resolvedBW = try NativeMessagingHostManifestLocator.resolveAuthorizedBitwardenHost(
-                forVerifiedExtensionID: "nngceckbapebfimnlniiiahkandclblb",
-                isPublisherCRX3: true,
-                hasSourceSHA256: true,
+            let host = try NativeMessagingHostManifestLocator.resolveAuthorizedICloudPasswordsHost(
+                forVerifiedExtensionID: appleID, isPublisherCRX3: true, hasSourceSHA256: true,
                 manifestKeyBase64: nil
             )
-            check(resolvedBW.callerOrigin == "chrome-extension://nngceckbapebfimnlniiiahkandclblb/"
-                  && resolvedBW.executableURL.lastPathComponent == "desktop_proxy",
-                  "read-only locator resolves signed Bitwarden desktop_proxy with verified CWS callerOrigin")
+            check(host.callerOrigin == "chrome-extension://\(appleID)/"
+                  && host.allowedExtensionIDs == [appleID] && host.requirePublisherCRX3,
+                  "system iCloud Passwords manifest resolves the signed helper for the official extension")
+        } catch NativeMessagingBridgeError.hostNotAuthorized {
+            if FileManager.default.fileExists(atPath: "/Library/Google/Chrome/NativeMessagingHosts/\(appleHost).json") {
+                check(false, "installed system iCloud Passwords manifest resolves the signed helper")
+            }
         } catch {
-            check(false, "read-only locator resolves signed Bitwarden desktop_proxy (\(error))")
+            check(false, "iCloud Passwords host resolution (\(error))")
         }
+        check(!NativeMessagingHostManifestLocator.verifyICloudPasswordsCodeSignature(
+            at: URL(fileURLWithPath: "/usr/bin/true")
+        ), "a different Apple-signed executable cannot act as the iCloud Passwords helper")
 
         do {
             _ = try NativeMessagingHostManifestLocator.resolveAuthorizedBitwardenHost(
@@ -13456,6 +13468,23 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         // Forged world-writable manifest or unsigned executable must be rejected
         let fakeHostsDir = tmpDir.appendingPathComponent("fake-hosts", isDirectory: true)
         try? FileManager.default.createDirectory(at: fakeHostsDir, withIntermediateDirectories: true)
+        do {
+            let fakeAppleManifest: [String: Any] = [
+                "name": appleHost, "type": "stdio", "path": hostScriptURL.path,
+                "allowed_origins": ["chrome-extension://\(appleID)/"]
+            ]
+            try JSONSerialization.data(withJSONObject: fakeAppleManifest)
+                .write(to: fakeHostsDir.appendingPathComponent("\(appleHost).json"))
+            _ = try NativeMessagingHostManifestLocator.resolveAuthorizedICloudPasswordsHost(
+                forVerifiedExtensionID: appleID, isPublisherCRX3: true, hasSourceSHA256: true,
+                manifestKeyBase64: nil, manifestDirectory: fakeHostsDir
+            )
+            check(false, "iCloud Passwords rejects a replacement helper")
+        } catch NativeMessagingBridgeError.hostNotAuthorized {
+            check(true, "iCloud Passwords rejects a replacement helper")
+        } catch {
+            check(false, "iCloud Passwords rejects a replacement helper (wrong error: \(error))")
+        }
         let fakeManifestURL = fakeHostsDir.appendingPathComponent("com.8bit.bitwarden.json")
         let fakeManifest: [String: Any] = [
             "name": "com.8bit.bitwarden",
@@ -13494,19 +13523,21 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
         // 4. Consent missing / denied -> rejected
         extContext.setPermissionStatus(.deniedExplicitly, for: .nativeMessaging)
-        do {
-            _ = try await NativeMessagingBridge.shared.sendSingleMessage(
-                ["x": 1],
-                applicationIdentifier: qaHostName,
-                for: extContext,
-                verifiedExtensionID: verifiedID,
-                isPublisherCRX3: false
-            )
-            check(false, "denied nativeMessaging permission rejects request")
-        } catch NativeMessagingBridgeError.permissionMissing {
-            check(true, "denied nativeMessaging permission rejects request")
-        } catch {
-            check(false, "denied nativeMessaging permission rejects request (wrong error: \(error))")
+        for hostName in [qaHostName, appleHost] {
+            do {
+                _ = try await NativeMessagingBridge.shared.sendSingleMessage(
+                    ["x": 1],
+                    applicationIdentifier: hostName,
+                    for: extContext,
+                    verifiedExtensionID: hostName == appleHost ? appleID : verifiedID,
+                    isPublisherCRX3: hostName == appleHost
+                )
+                check(false, "denied nativeMessaging permission rejects \(hostName)")
+            } catch NativeMessagingBridgeError.permissionMissing {
+                check(true, "denied nativeMessaging permission rejects \(hostName)")
+            } catch {
+                check(false, "denied nativeMessaging permission rejects \(hostName) (wrong error: \(error))")
+            }
         }
 
         // 5. Spoofed identity / CRX3 requirement rejected
@@ -16713,17 +16744,17 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
               CRXPackageHelper.webKitSupportedPermissions.contains("nativeMessaging"),
               "WebKit permission inventory includes webRequest and nativeMessaging")
 
-        // 2. Native messaging fail-closed policy (403 Sequoia constraint, 404 unregistered, 429 storm)
+        // 2. Native messaging fallback and retry quarantine
         let syntheticId = "qa-compat-storm-ext"
         engine.resetRuntimeState(for: syntheticId)
-        if case .deny(let code, _) = engine.evaluateNativeMessage(extensionID: syntheticId, applicationIdentifier: "com.apple.passwordmanager") {
-            check(code == 403, "com.apple.passwordmanager blocked with 403")
+        if case .deny(let code, _) = engine.evaluateNativeMessage(extensionID: syntheticId, applicationIdentifier: NativeMessagingHostManifestLocator.iCloudPasswordsHostName) {
+            check(code == 403, "iCloud Passwords fallback rejects an unrouted context with 403")
         } else {
-            check(false, "com.apple.passwordmanager blocked with 403")
+            check(false, "iCloud Passwords fallback rejects an unrouted context with 403")
         }
         var stormTriggered = false
         for _ in 1...ExtensionCompatibilityEngine.stormThreshold {
-            if case .quarantine(let code, _) = engine.evaluateNativeMessage(extensionID: syntheticId, applicationIdentifier: "com.bitwarden.desktop") {
+            if case .quarantine(let code, _) = engine.evaluateNativeMessage(extensionID: syntheticId, applicationIdentifier: "com.example.unregistered") {
                 stormTriggered = (code == 429)
             }
         }
@@ -19293,16 +19324,23 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     try check(afterReEnable.first(where: { ($0["id"] as? String) == extId })?["isLoaded"] as? Bool == true,
                               "WKWebExtension reloaded on enable")
 
-                    // Test native messaging boundary (Sequoia constraint + host not registered)
+                    // Test native messaging from an extension without permission.
                     if let ctx = WebExtensionHelper.shared.context(forExtensionID: extId) {
-                        var msg403Err: Error?
-                        WebExtensionHelper.shared.webExtensionController(WebExtensionHelper.shared.controller,
-                                                                         sendMessage: ["ping": true],
-                                                                         toApplicationWithIdentifier: "com.apple.passwordmanager",
-                                                                         for: ctx) { _, err in
-                            msg403Err = err
+                        let missingPermission: Bool = await withCheckedContinuation { continuation in
+                            WebExtensionHelper.shared.webExtensionController(
+                                WebExtensionHelper.shared.controller,
+                                sendMessage: ["ping": true],
+                                toApplicationWithIdentifier: NativeMessagingHostManifestLocator.iCloudPasswordsHostName,
+                                for: ctx
+                            ) { _, error in
+                                if case .permissionMissing? = error as? NativeMessagingBridgeError {
+                                    continuation.resume(returning: true)
+                                } else {
+                                    continuation.resume(returning: false)
+                                }
+                            }
                         }
-                        try check((msg403Err as? NSError)?.code == 403, "Native messaging Sequoia constraint properly enforced (403)")
+                        try check(missingPermission, "iCloud Passwords rejects a context without native messaging permission")
 
                         var msg404Err: Error?
                         WebExtensionHelper.shared.webExtensionController(WebExtensionHelper.shared.controller,

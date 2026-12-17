@@ -261,10 +261,12 @@ final class NativeMessagingSession {
     }
 }
 
-/// Read-only resolver for legitimate system/browser native messaging host manifests (Bitwarden Desktop).
+/// Read-only resolver for explicitly supported native messaging host manifests.
 /// Never modifies or writes external browser manifests, never spoofs browser identities, and verifies
-/// file ownership/permissions + Apple code signature Team ID before authorizing execution.
+/// file ownership, permissions, and host-specific code signatures before authorizing execution.
 enum NativeMessagingHostManifestLocator {
+    static let iCloudPasswordsHostName = "com.apple.passwordmanager"
+    static let iCloudPasswordsExtensionID = "pejdijmoenmkgeppbflobdenhhabjlaj"
     static let bitwardenHostName = "com.8bit.bitwarden"
     static let bitwardenTeamID = "LTZ2PFU5D6"
     static let bitwardenBundleIdentifier = "com.bitwarden.desktop"
@@ -350,6 +352,74 @@ enum NativeMessagingHostManifestLocator {
         searchDirectories: [URL]? = nil,
         requireCodeSignature: Bool = true
     ) throws -> AuthorizedNativeMessagingHost {
+        try resolveHost(
+            named: bitwardenHostName,
+            forVerifiedExtensionID: verifiedID,
+            isPublisherCRX3: isPublisherCRX3,
+            hasSourceSHA256: hasSourceSHA256,
+            manifestKeyBase64: manifestKeyBase64,
+            searchDirectories: searchDirectories
+        ) { _, executable in
+            !requireCodeSignature || verifyBitwardenCodeSignature(at: executable)
+        }
+    }
+
+    static func resolveAuthorizedICloudPasswordsHost(
+        forVerifiedExtensionID verifiedID: String,
+        isPublisherCRX3: Bool,
+        hasSourceSHA256: Bool,
+        manifestKeyBase64: String?,
+        manifestDirectory: URL = URL(fileURLWithPath: "/Library/Google/Chrome/NativeMessagingHosts", isDirectory: true)
+    ) throws -> AuthorizedNativeMessagingHost {
+        guard verifiedID == iCloudPasswordsExtensionID else {
+            throw NativeMessagingBridgeError.extensionIdentityInvalid
+        }
+        // macOS supplies this system manifest. Do not search other browsers' user directories.
+        return try resolveHost(
+            named: iCloudPasswordsHostName,
+            forVerifiedExtensionID: verifiedID,
+            isPublisherCRX3: isPublisherCRX3,
+            hasSourceSHA256: hasSourceSHA256,
+            manifestKeyBase64: manifestKeyBase64,
+            searchDirectories: [manifestDirectory]
+        ) { manifest, executable in
+            let helperPath = "System/Library/CoreServices/PasswordManagerBrowserExtensionHelper.app/Contents/MacOS/PasswordManagerBrowserExtensionHelper"
+            let systemExecutables = ["/", "/System/Cryptexes/App/"].map {
+                URL(fileURLWithPath: $0 + helperPath).resolvingSymlinksInPath().path
+            }
+            var manifestStat = stat()
+            var executableStat = stat()
+            guard systemExecutables.contains(executable.path),
+                  lstat(manifest.path, &manifestStat) == 0, manifestStat.st_uid == 0,
+                  lstat(executable.path, &executableStat) == 0, executableStat.st_uid == 0 else {
+                return false
+            }
+            return verifyICloudPasswordsCodeSignature(at: executable)
+        }
+    }
+
+    static func verifyICloudPasswordsCodeSignature(at executable: URL) -> Bool {
+        var requirement: SecRequirement?
+        let expression = #"anchor apple and identifier "com.apple.PasswordManagerBrowserExtensionHelper""#
+        guard SecRequirementCreateWithString(expression as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(executable as CFURL, [], &staticCode) == errSecSuccess,
+              let staticCode else { return false }
+        return SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSCheckAllArchitectures),
+                                         requirement) == errSecSuccess
+    }
+
+    private static func resolveHost(
+        named hostName: String,
+        forVerifiedExtensionID verifiedID: String,
+        isPublisherCRX3: Bool,
+        hasSourceSHA256: Bool,
+        manifestKeyBase64: String?,
+        searchDirectories: [URL]?,
+        verifyHost: (URL, URL) -> Bool
+    ) throws -> AuthorizedNativeMessagingHost {
         guard isPublisherCRX3, hasSourceSHA256, !verifiedID.isEmpty else {
             throw NativeMessagingBridgeError.extensionIdentityInvalid
         }
@@ -359,16 +429,15 @@ enum NativeMessagingHostManifestLocator {
             }
         }
         let expectedOrigin = "chrome-extension://\(verifiedID)/"
-        let dirs = searchDirectories ?? defaultSearchDirectories()
-
-        for dir in dirs {
-            let manifestURL = dir.appendingPathComponent("\(bitwardenHostName).json", isDirectory: false)
+        for dir in searchDirectories ?? defaultSearchDirectories() {
+            let manifestURL = dir.appendingPathComponent("\(hostName).json", isDirectory: false)
+                .resolvingSymlinksInPath()
             guard FileManager.default.fileExists(atPath: manifestURL.path),
                   isSafeFile(manifestURL),
                   let data = try? Data(contentsOf: manifestURL),
                   data.count <= 65_536,
                   let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  (obj["name"] as? String) == bitwardenHostName,
+                  (obj["name"] as? String) == hostName,
                   (obj["type"] as? String) == "stdio",
                   let rawPath = obj["path"] as? String,
                   rawPath.hasPrefix("/"),
@@ -382,11 +451,11 @@ enum NativeMessagingHostManifestLocator {
                   isSafeFile(execURL) else {
                 continue
             }
-            if requireCodeSignature && !verifyBitwardenCodeSignature(at: execURL) {
+            if !verifyHost(manifestURL, execURL) {
                 continue
             }
             return AuthorizedNativeMessagingHost(
-                name: bitwardenHostName,
+                name: hostName,
                 executableURL: execURL,
                 allowedExtensionIDs: [verifiedID],
                 requirePublisherCRX3: true,
@@ -842,8 +911,10 @@ final class NativeMessagingBridge {
             return host
         }
         #endif
-        if name == NativeMessagingHostManifestLocator.bitwardenHostName {
-            guard isPublisherCRX3, hasSourceSHA256 else {
+        if Self.isSupportedHost(named: name) {
+            guard isPublisherCRX3, hasSourceSHA256,
+                  name != NativeMessagingHostManifestLocator.iCloudPasswordsHostName
+                    || verifiedExtensionID == NativeMessagingHostManifestLocator.iCloudPasswordsExtensionID else {
                 throw NativeMessagingBridgeError.extensionIdentityInvalid
             }
             let versionToVerify = expectedVersion.isEmpty ? (context.webExtension.version ?? "") : expectedVersion
@@ -863,6 +934,14 @@ final class NativeMessagingBridge {
             try Task.checkCancellation()
 
             let manifestKey = context.webExtension.manifest["key"] as? String
+            if name == NativeMessagingHostManifestLocator.iCloudPasswordsHostName {
+                return try NativeMessagingHostManifestLocator.resolveAuthorizedICloudPasswordsHost(
+                    forVerifiedExtensionID: verifiedExtensionID,
+                    isPublisherCRX3: isPublisherCRX3,
+                    hasSourceSHA256: hasSourceSHA256,
+                    manifestKeyBase64: manifestKey
+                )
+            }
             return try NativeMessagingHostManifestLocator.resolveAuthorizedBitwardenHost(
                 forVerifiedExtensionID: verifiedExtensionID,
                 isPublisherCRX3: isPublisherCRX3,
@@ -870,12 +949,16 @@ final class NativeMessagingBridge {
                 manifestKeyBase64: manifestKey
             )
         }
-        // Production fail-closed for all other hosts (including com.apple.passwordmanager).
         throw NativeMessagingBridgeError.hostNotAuthorized
     }
 
+    private static func isSupportedHost(named name: String) -> Bool {
+        name == NativeMessagingHostManifestLocator.bitwardenHostName
+            || name == NativeMessagingHostManifestLocator.iCloudPasswordsHostName
+    }
+
     func hasAuthorizedHost(named name: String) -> Bool {
-        if name == NativeMessagingHostManifestLocator.bitwardenHostName {
+        if Self.isSupportedHost(named: name) {
             return true
         }
         #if VERTICAL_ISOLATED_BUILD

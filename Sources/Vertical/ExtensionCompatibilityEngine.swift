@@ -102,10 +102,10 @@ final class ExtensionCompatibilityEngine {
         guard let appID = applicationIdentifier, !appID.isEmpty else {
             return .deny(code: 404, reason: "No application identifier specified")
         }
-        if appID == "com.apple.passwordmanager" {
+        if appID == NativeMessagingHostManifestLocator.iCloudPasswordsHostName {
             return .deny(
                 code: 403,
-                reason: "com.apple.passwordmanager is restricted by macOS Sequoia launch constraints (Parent Process Constraint)"
+                reason: "The iCloud Passwords host is unavailable to this extension context."
             )
         }
         if appID == "com.8bit.bitwarden" || appID == "com.bitwarden.desktop" {
