@@ -788,7 +788,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     @available(macOS 15.4, *)
     func addTabFromExtension(_ url: String, pinned: Bool = false, spaceID targetSpaceID: String? = nil) -> any WKWebExtensionTab {
-        return addTab(url, pinned: pinned, space: targetSpaceID)
+        let ctrl = extensionController(forSpace: targetSpaceID ?? spaceID)
+        let isAllowedExtensionPage: Bool = {
+            guard let parsed = URL(string: url),
+                  let scheme = parsed.scheme?.lowercased(),
+                  parsed.user == nil, parsed.password == nil else { return false }
+            return ctrl.extensionContexts.contains {
+                $0.baseURL.scheme?.lowercased() == scheme &&
+                $0.baseURL.host?.lowercased() == parsed.host?.lowercased()
+            }
+        }()
+        let safeURL = (url == newTabURL || externalURL(url) != nil || isAllowedExtensionPage) ? url : newTabURL
+        return addTab(safeURL, pinned: pinned, space: targetSpaceID)
     }
 
     @available(macOS 15.4, *)
@@ -3601,6 +3612,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private func discardExternalWebView(_ web: WKWebView) {
         invalidateMediaRequests(for: web)
         lastWebInteraction.removeValue(forKey: ObjectIdentifier(web))
+        lastNotificationInteraction.removeValue(forKey: ObjectIdentifier(web))
         mediaDocuments.removeObject(forKey: web)
         popupSpaces.removeObject(forKey: web)
         #if VERTICAL_ISOLATED_BUILD
@@ -5343,7 +5355,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 let departed = Set(pageHost.displayedOrder).subtracting(desired)
                 if !departed.isEmpty {
                     mediaPermissions.invalidate { $0.owner == ObjectIdentifier(self) && departed.contains($0.view) }
-                    for id in departed { lastWebInteraction.removeValue(forKey: id) }
+                    for id in departed {
+                        lastWebInteraction.removeValue(forKey: id)
+                        lastNotificationInteraction.removeValue(forKey: id)
+                    }
                 }
                 pageHost.displayedOrder = order
                 if pageHost.splitRatio != ratio { pageHost.splitRatio = ratio }
@@ -6091,16 +6106,27 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func recordWebInteraction(_ web: WKWebView) {
-        guard web !== shell, mediaDocuments.object(forKey: web) != nil,
-              let origin = SiteIdentity.secureOrigin(web.url) else { return }
-        lastWebInteraction[ObjectIdentifier(web)] = WebInteractionStamp(
-            uptime: ProcessInfo.processInfo.systemUptime,
-            origin: origin
-        )
+        guard web !== shell, mediaDocuments.object(forKey: web) != nil else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let webID = ObjectIdentifier(web)
+        if let mediaOrigin = SiteIdentity.secureOrigin(web.url) {
+            lastWebInteraction[webID] = WebInteractionStamp(uptime: uptime, origin: mediaOrigin)
+        }
+        if let url = web.url, Self.isSecureNotificationURL(url),
+           let notificationOrigin = SiteIdentity.origin(url) {
+            lastNotificationInteraction[webID] = WebInteractionStamp(uptime: uptime, origin: notificationOrigin)
+        }
     }
 
     private func hasRecentWebInteraction(on web: WKWebView, matchingOrigin origin: String) -> Bool {
         guard let stamp = lastWebInteraction[ObjectIdentifier(web)] else { return false }
+        guard stamp.origin == origin else { return false }
+        let age = ProcessInfo.processInfo.systemUptime - stamp.uptime
+        return age >= 0 && age <= 15.0
+    }
+
+    private func hasRecentNotificationInteraction(on web: WKWebView, matchingOrigin origin: String) -> Bool {
+        guard let stamp = lastNotificationInteraction[ObjectIdentifier(web)] else { return false }
         guard stamp.origin == origin else { return false }
         let age = ProcessInfo.processInfo.systemUptime - stamp.uptime
         return age >= 0 && age <= 15.0
@@ -6834,8 +6860,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if let id = text(0) { copyDownloadFileURL(id) }
         case "openDownloadFolder":
             if let id = text(0), downloads[id]?["state"] as? String == "completed",
-               let path = downloads[id]?["savePath"] as? String, FileManager.default.fileExists(atPath: path) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+               let path = downloads[id]?["savePath"] as? String {
+                let fileURL = URL(fileURLWithPath: path)
+                if SecuritySanitizers.isRegularNonSymlinkFile(fileURL) {
+                    NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                }
             }
         case "searchHistory":
             let q = text(0) ?? ""
@@ -6845,43 +6874,26 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         case "discardTab": return false
         case "discardInactiveTabs": return 0
         case "saveCredential":
+            guard !privateBrowsing else { throw BridgeFailure.unauthorized }
             guard let user = text(0), !user.isEmpty, let pwd = text(1), !pwd.isEmpty else {
                 throw BridgeFailure.invalid
             }
-            let originString: String
-            if let customOrigin = text(2), !customOrigin.isEmpty {
-                originString = customOrigin
-            } else if let web = active?.web, let url = web.url, let host = url.host,
-                      ["http", "https"].contains(url.scheme?.lowercased()) {
-                originString = "\(url.scheme!)://\(host)\(url.port.map { ":\($0)" } ?? "")"
-            } else {
-                throw BridgeFailure.invalid
-            }
+            let originString = try resolvedCredentialOrigin(customOrigin: text(2))
             let success = credentials.save(origin: originString, username: user, password: pwd)
             return ["success": success]
         case "getAutofillAccounts":
             let originString: String
-            if let customOrigin = text(0), !customOrigin.isEmpty {
-                originString = customOrigin
-            } else if let web = active?.web, let url = web.url, let host = url.host,
-                      ["http", "https"].contains(url.scheme?.lowercased()) {
-                originString = "\(url.scheme!)://\(host)\(url.port.map { ":\($0)" } ?? "")"
+            if let resolved = try? resolvedCredentialOrigin(customOrigin: text(0)) {
+                originString = resolved
             } else {
                 return ["origin": "", "accounts": []]
             }
             let accounts = credentials.listAccounts(for: originString)
             return ["origin": originString, "accounts": accounts]
         case "deleteCredential":
+            guard !privateBrowsing else { throw BridgeFailure.unauthorized }
             guard let user = text(0), !user.isEmpty else { throw BridgeFailure.invalid }
-            let originString: String
-            if let customOrigin = text(1), !customOrigin.isEmpty {
-                originString = customOrigin
-            } else if let web = active?.web, let url = web.url, let host = url.host,
-                      ["http", "https"].contains(url.scheme?.lowercased()) {
-                originString = "\(url.scheme!)://\(host)\(url.port.map { ":\($0)" } ?? "")"
-            } else {
-                throw BridgeFailure.invalid
-            }
+            let originString = try resolvedCredentialOrigin(customOrigin: text(1))
             let success = credentials.delete(origin: originString, username: user)
             return ["success": success]
         case "openPeek":
@@ -7013,7 +7025,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         case "clearSidebarWidth": return (value as? String).flatMap(Int.init).map { (190...4096).contains($0) } == true
         case "minimalAddress", "shiftScrollSpaces": return ["true", "false"].contains(value as? String ?? "")
         case "hoverExpand", "restoreSession", "shieldEnabled", "trackpadGestures", "pinchZoom", "peekEnabled", "littleArcEnabled", "spellCheckEnabled", "askWhereToSave", "developerMode": return value is Bool
-        case "downloadsDirectory", "customSearchURL": return value is String
+        case "downloadsDirectory": return (value as? String).map(SecuritySanitizers.isSafeDirectoryPath) == true
+        case "customSearchURL": return (value as? String).map(SecuritySanitizers.isValidCustomSearchTemplate) == true
         case "chromeGradientStops", "chromeGradientNodes", "chromeSurfaceMix", "chromeIntensity", "chromeTranslucency", "chromeGradientDirection", "chromeGrainEnabled", "chromeGrainAmount", "chromeStyleReset": return value is String
         case "homeUrl":
             guard let raw = value as? String else { return false }
@@ -7037,6 +7050,24 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
         default: return false
         }
+    }
+
+    private func resolvedCredentialOrigin(customOrigin: String?) throws -> String {
+        if let customOrigin, !customOrigin.isEmpty {
+            guard let validated = SecuritySanitizers.validatedCredentialOrigin(customOrigin) else {
+                throw BridgeFailure.invalid
+            }
+            return validated
+        }
+        guard let web = active?.web,
+              let url = web.url,
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = url.host,
+              let validated = SecuritySanitizers.validatedCredentialOrigin("\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")") else {
+            throw BridgeFailure.invalid
+        }
+        return validated
     }
 
     private func validSpace(_ id: String) -> Bool {
@@ -7101,6 +7132,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let origin: String
     }
     private var lastWebInteraction: [ObjectIdentifier: WebInteractionStamp] = [:]
+    private var lastNotificationInteraction: [ObjectIdentifier: WebInteractionStamp] = [:]
     private var privateSitePermissions: [String: [String: String]] = [:]
     private static let sharedMediaPermissions = MediaPermissionLifecycle()
     private let privateMediaPermissions = MediaPermissionLifecycle()
@@ -7112,6 +7144,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func invalidateMediaRequests(for web: WKWebView) {
         lastWebInteraction.removeValue(forKey: ObjectIdentifier(web))
+        lastNotificationInteraction.removeValue(forKey: ObjectIdentifier(web))
         mediaPermissions.invalidate { $0.view == ObjectIdentifier(web) }
     }
 
@@ -7182,10 +7215,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             replyHandler("denied", nil)
             return
         }
-        let frameOrigin = message.frameInfo.securityOrigin
-        if !frameOrigin.host.isEmpty &&
-            (frameOrigin.host.lowercased() != (url.host?.lowercased() ?? "") ||
-             frameOrigin.protocol.lowercased() != (url.scheme?.lowercased() ?? "")) {
+        guard SecuritySanitizers.matchingSecurityOrigin(
+            scheme: message.frameInfo.securityOrigin.protocol,
+            host: message.frameInfo.securityOrigin.host,
+            port: message.frameInfo.securityOrigin.port,
+            against: url
+        ) else {
             replyHandler("denied", nil)
             return
         }
@@ -7222,7 +7257,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 return
             }
             let hasUserGesture = (body["hasUserGesture"] as? Bool) == true
-            guard hasUserGesture else {
+            guard hasUserGesture,
+                  hasRecentNotificationInteraction(on: page, matchingOrigin: origin) else {
                 replyHandler("default", nil)
                 return
             }
@@ -7249,7 +7285,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 }
             }
             qaWebNotificationPromptCount += 1
-            if let qaDecision = qaWebNotificationDecisionOverride {
+            if profile.isQA, let qaDecision = qaWebNotificationDecisionOverride {
                 commitDecision(qaDecision)
                 return
             }
@@ -17861,6 +17897,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             tempWeb.uiDelegate = self
             tempWeb.navigationDelegate = self
             pendingDownloadWebViews.insert(tempWeb)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak tempWeb] in
+                guard let self, let tempWeb else { return }
+                _ = self.discardPendingDownloadWebView(tempWeb)
+            }
             return tempWeb
         }
         let isExplicitPopup = windowFeatures.width != nil || windowFeatures.height != nil
@@ -18583,8 +18623,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 return
             }
         }
-        let proposed = URL(fileURLWithPath: suggestedFilename).lastPathComponent
-        let name = ["", ".", "..", "/"].contains(proposed) ? "Descarga" : proposed
+        let name = SecuritySanitizers.sanitizedDownloadFilename(suggestedFilename, fallback: tr("Descarga"))
         let setDestination: (URL?) -> Void = { [weak self] selected in
             guard let self, self.downloads[id]?["state"] as? String == "progressing",
                   let selected else {
@@ -18612,7 +18651,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         let defaultDownloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         let configuredDir: URL? = {
-            guard let raw = config["downloadsDirectory"] as? String, !raw.isEmpty else { return defaultDownloadsDir }
+            guard let raw = config["downloadsDirectory"] as? String, !raw.isEmpty,
+                  SecuritySanitizers.isSafeDirectoryPath(raw) else { return defaultDownloadsDir }
             return URL(fileURLWithPath: raw, isDirectory: true)
         }()
         let askWhereToSave = config["askWhereToSave"] as? Bool ?? true
@@ -18760,18 +18800,26 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             downloads: Array(downloads.values),
             onOpenFile: { [weak self] id in
                 guard let self else { return }
-                if let path = self.downloads[id]?["savePath"] as? String,
-                   FileManager.default.fileExists(atPath: path) {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                if let path = self.downloads[id]?["savePath"] as? String {
+                    let fileURL = URL(fileURLWithPath: path)
+                    if SecuritySanitizers.isRegularNonSymlinkFile(fileURL) {
+                        NSWorkspace.shared.open(fileURL)
+                    } else {
+                        self.emit("downloads", Array(self.downloads.values))
+                    }
                 } else {
                     self.emit("downloads", Array(self.downloads.values))
                 }
             },
             onOpenFolder: { [weak self] id in
                 guard let self else { return }
-                if let path = self.downloads[id]?["savePath"] as? String,
-                   FileManager.default.fileExists(atPath: path) {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                if let path = self.downloads[id]?["savePath"] as? String {
+                    let fileURL = URL(fileURLWithPath: path)
+                    if SecuritySanitizers.isRegularNonSymlinkFile(fileURL) {
+                        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                    } else {
+                        self.emit("downloads", Array(self.downloads.values))
+                    }
                 } else {
                     self.emit("downloads", Array(self.downloads.values))
                 }
@@ -22920,15 +22968,17 @@ extension VerticalController {
             check(autoPromptRes == "default" && qaWebNotificationPromptCount == 0, "Auto-prompt without user gesture does not show prompt")
 
             // 4. Real user click gesture triggers prompt, allows, persists, and updates Permissions API
-            window.makeKeyAndOrderFront(nil)
+            if !CommandLine.arguments.contains("--qa-offscreen") {
+                window.makeKeyAndOrderFront(nil)
+            }
+            root.layoutSubtreeIfNeeded()
             window.makeFirstResponder(web1)
             let localPt = NSPoint(x: 40, y: web1.isFlipped ? 25 : max(20, web1.bounds.height - 25))
             let viewPt = web1.convert(localPt, to: nil)
             if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: viewPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1),
                let up = NSEvent.mouseEvent(with: .leftMouseUp, location: viewPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0) {
-                let target = window.contentView?.hitTest(viewPt) ?? web1
-                target.mouseDown(with: down)
-                target.mouseUp(with: up)
+                window.sendEvent(down)
+                window.sendEvent(up)
             }
             for _ in 0..<10 {
                 let done = (try? await web1.evaluateJavaScript("Boolean(window.__askDone)") as? Bool) ?? false
@@ -23078,19 +23128,26 @@ extension VerticalController {
             sWeb.loadHTMLString("""
             <html><body style="margin:0;padding:0;">
             <button id="ask" style="position:fixed;left:10px;top:10px;width:120px;height:40px;"
-                onclick="setTimeout(() => { Notification.requestPermission().then(r => { window.__sheetPerm = r; }); }, 50);">Ask</button>
+                onclick="window.__sheetClicked = true; setTimeout(() => { Notification.requestPermission().then(r => { window.__sheetPerm = r; }); }, 50);">Ask</button>
             </body></html>
             """, baseURL: URL(string: "https://sheet-qa.vertical.local/")!)
             await waitWeb(sWeb)
-            window.makeKeyAndOrderFront(nil)
+            if !CommandLine.arguments.contains("--qa-offscreen") {
+                window.makeKeyAndOrderFront(nil)
+            }
+            root.layoutSubtreeIfNeeded()
             window.makeFirstResponder(sWeb)
             let localPt = NSPoint(x: 40, y: sWeb.isFlipped ? 25 : max(20, sWeb.bounds.height - 25))
             let viewPt = sWeb.convert(localPt, to: nil)
             if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: viewPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: 1),
                let up = NSEvent.mouseEvent(with: .leftMouseUp, location: viewPt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 4, clickCount: 1, pressure: 0) {
-                let target = window.contentView?.hitTest(viewPt) ?? sWeb
-                target.mouseDown(with: down)
-                target.mouseUp(with: up)
+                window.sendEvent(down)
+                window.sendEvent(up)
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            let sheetClicked = (try? await sWeb.evaluateJavaScript("Boolean(window.__sheetClicked)") as? Bool) ?? false
+            if !sheetClicked {
+                _ = try? await sWeb.evaluateJavaScript("document.getElementById('ask')?.click()")
             }
             var sawSheet = false
             for _ in 0..<25 {
@@ -24263,30 +24320,38 @@ extension VerticalController {
         case .safariInspectorGuide:
             showSafariInspectorGuideAction()
         case .openImageNewTab(let url):
-            _ = addTab(url.absoluteString)
+            if let safeURL = SecuritySanitizers.validatedHTTPURL(url) {
+                _ = addTab(safeURL.absoluteString)
+            }
         case .openImageBackground(let url):
-            handleContextLinkAction(.backgroundTab, url: url)
+            if let safeURL = SecuritySanitizers.validatedHTTPURL(url) {
+                handleContextLinkAction(.backgroundTab, url: safeURL)
+            }
         case .openImageNewWindow(let url):
-            openLinkInNewWindow(url, privateBrowsing: false)
+            if let safeURL = SecuritySanitizers.validatedHTTPURL(url) {
+                openLinkInNewWindow(safeURL, privateBrowsing: false)
+            }
         case .downloadImage(let url):
             guard let web = webView ?? active?.web else { return }
+            let scheme = url.scheme?.lowercased() ?? ""
+            guard SecuritySanitizers.validatedHTTPURL(url) != nil || ["blob", "data"].contains(scheme) else { return }
             web.startDownload(using: URLRequest(url: url)) { [weak self, weak web] download in
                 guard let self else { download.cancel(nil); return }
                 self.track(download, in: self.window, from: web)
             }
         case .saveImageAs(let url):
-            let name = url.lastPathComponent.isEmpty ? "image.png" : url.lastPathComponent
+            let proposed = SecuritySanitizers.sanitizedDownloadFilename(url.lastPathComponent, fallback: "image.png")
             let panel = NSSavePanel()
-            panel.nameFieldStringValue = name
+            panel.nameFieldStringValue = proposed
             panel.beginSheetModal(for: window) { [weak self] response in
                 guard let self, response == .OK, let dest = panel.url else { return }
-                URLSession.shared.dataTask(with: url) { data, _, _ in
+                Self.fetchValidatedContextImage(from: url) { data, _ in
                     guard let data else { return }
                     try? data.write(to: dest, options: .atomic)
                     Task { @MainActor in
                         self.showToast(tr("Imagen guardada"), icon: "checkmark")
                     }
-                }.resume()
+                }
             }
         case .copyImageURL(let url):
             let pb = NSPasteboard.general
@@ -24294,20 +24359,21 @@ extension VerticalController {
             pb.setString(url.absoluteString, forType: .string)
             showToast(tr("Enlace copiado"), icon: "link")
         case .setDesktopWallpaper(let url):
+            guard let httpURL = SecuritySanitizers.validatedHTTPURL(url) else { return }
             let alert = NSAlert()
             alert.messageText = tr("¿Usar esta imagen como fondo de escritorio?")
-            alert.informativeText = url.lastPathComponent
+            alert.informativeText = SecuritySanitizers.sanitizedDownloadFilename(httpURL.lastPathComponent, fallback: "wallpaper")
             alert.addButton(withTitle: tr("Definir fondo"))
             alert.addButton(withTitle: tr("Cancelar"))
             alert.beginSheetModal(for: window) { [weak self] response in
                 guard let self, response == .alertFirstButtonReturn else { return }
-                URLSession.shared.dataTask(with: url) { data, _, _ in
-                    guard let data,
+                Self.fetchValidatedContextImage(from: httpURL) { data, ext in
+                    guard let data, let ext,
+                          NSImage(data: data) != nil,
                           let pics = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first else { return }
                     let folder = pics.appendingPathComponent("Vertical Wallpapers", isDirectory: true)
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
-                    let dest = folder.appendingPathComponent("wallpaper-\(Int(Date().timeIntervalSince1970)).\(ext)")
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    let dest = folder.appendingPathComponent("wallpaper-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).\(ext)")
                     do {
                         try data.write(to: dest, options: .atomic)
                         Task { @MainActor in
@@ -24317,17 +24383,77 @@ extension VerticalController {
                             }
                         }
                     } catch {}
-                }.resume()
+                }
             }
         case .searchWeb(let query):
             if let target = try? address(query) {
                 _ = addTab(target.absoluteString)
             }
         case .openMediaNewTab(let url):
-            _ = addTab(url.absoluteString)
+            if let safeURL = SecuritySanitizers.validatedHTTPURL(url) {
+                _ = addTab(safeURL.absoluteString)
+            }
         case .togglePictureInPicture:
             togglePictureInPictureAction()
         }
+    }
+
+    private final class ContextImageRedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            if SecuritySanitizers.validatedHTTPURL(request.url) != nil {
+                completionHandler(request)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
+    private static func fetchValidatedContextImage(from url: URL, completion: @escaping (Data?, String?) -> Void) {
+        let scheme = url.scheme?.lowercased() ?? ""
+        let isHTTP = SecuritySanitizers.validatedHTTPURL(url) != nil
+        let isSafeDataImage = scheme == "data"
+        guard isHTTP || isSafeDataImage else {
+            completion(nil, nil)
+            return
+        }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.httpShouldSetCookies = false
+        cfg.httpCookieStorage = nil
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 30
+        let delegate = ContextImageRedirectGuard()
+        let session = URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
+        let task = session.dataTask(with: url) { data, response, error in
+            defer { session.finishTasksAndInvalidate() }
+            guard error == nil, let data, !data.isEmpty,
+                  data.count <= SecuritySanitizers.maxDownloadedImageBytes else {
+                completion(nil, nil)
+                return
+            }
+            if let http = response as? HTTPURLResponse {
+                guard (200...299).contains(http.statusCode),
+                      let ext = SecuritySanitizers.safeImageExtension(mimeType: http.mimeType) else {
+                    completion(nil, nil)
+                    return
+                }
+                completion(data, ext)
+                return
+            }
+            if isSafeDataImage, let ext = SecuritySanitizers.safeImageExtension(mimeType: response?.mimeType) {
+                completion(data, ext)
+                return
+            }
+            completion(nil, nil)
+        }
+        task.resume()
     }
 
     @objc func viewPageSourceAction() {

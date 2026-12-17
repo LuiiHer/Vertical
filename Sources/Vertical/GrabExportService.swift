@@ -123,7 +123,9 @@ final class GrabExportService {
                         "hsl": color.hsl,
                         "sourceURL": sanitizedOrigin
                     ]
-                    paletteCSS.append("  --\(token): \(color.hex); /* \(color.rgb) | \(color.hsl) */")
+                    let commentRGB = SecuritySanitizers.sanitizedCSSCommentText(color.rgb)
+                    let commentHSL = SecuritySanitizers.sanitizedCSSCommentText(color.hsl)
+                    paletteCSS.append("  --\(token): \(color.hex); /* \(commentRGB) | \(commentHSL) */")
                     if let bgHex = color.backgroundHex {
                         entry["backgroundHex"] = bgHex
                         if let bgRGB = color.backgroundRGB { entry["backgroundRGB"] = bgRGB }
@@ -167,9 +169,13 @@ final class GrabExportService {
 
             case .element:
                 if let el = item.element {
-                    elementCSS.append("/* \(el.tagName) · \(sanitizedOrigin) */\n\(el.summaryCSS)")
+                    let safeTag = SecuritySanitizers.sanitizedCSSCommentText(el.tagName)
+                    let safeOrigin = SecuritySanitizers.sanitizedCSSCommentText(sanitizedOrigin)
+                    elementCSS.append("/* \(safeTag) · \(safeOrigin) */\n\(el.summaryCSS)")
                     if let html = el.sanitizedHTML, !html.isEmpty {
-                        elementHTML.append("<!-- \(el.tagName) · \(sanitizedOrigin) -->\n\(html)")
+                        let safeHTMLTag = safeTag.replacingOccurrences(of: "-->", with: "-- >")
+                        let safeHTMLOrigin = safeOrigin.replacingOccurrences(of: "-->", with: "-- >")
+                        elementHTML.append("<!-- \(safeHTMLTag) · \(safeHTMLOrigin) -->\n\(html)")
                     }
                 }
             }

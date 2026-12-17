@@ -29,6 +29,11 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     static func create(_ path: String, reasons: [String] = [], for context: WKWebExtensionContext) async throws {
+        let permissions = (context.webExtension.manifest["permissions"] as? [String] ?? [])
+            + (context.webExtension.manifest["optional_permissions"] as? [String] ?? [])
+        guard permissions.contains("offscreen") else {
+            throw OffscreenError(message: "Missing offscreen permission.")
+        }
         let id = context.uniqueIdentifier
         guard documents[id] == nil else {
             throw OffscreenError(message: "Only a single offscreen document may be created.")
@@ -41,6 +46,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         }
 
         preferences.inactiveSchedulingPolicy = .throttle
+        preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.preferences = preferences
 
         let document = ExtensionOffscreen(context: context, url: url, reasons: Set(reasons), configuration: configuration)
@@ -146,6 +152,32 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     // MARK: - WKNavigationDelegate
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard webView === web,
+              let targetURL = navigationAction.request.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        let sameExtensionOrigin = targetURL.scheme == extensionContext.baseURL.scheme
+            && targetURL.host == extensionContext.baseURL.host
+            && targetURL.user == nil && targetURL.password == nil
+        if navigationAction.targetFrame?.isMainFrame == true {
+            decisionHandler(sameExtensionOrigin ? .allow : .cancel)
+            return
+        }
+        let allowedSubframe = sameExtensionOrigin || ExtensionPopupWindowController.isAllowedURL(targetURL, context: extensionContext)
+        decisionHandler(allowedSubframe ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        nil
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !closed, !ready else { return }

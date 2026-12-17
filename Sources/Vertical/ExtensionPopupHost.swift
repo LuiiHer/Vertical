@@ -470,6 +470,12 @@ final class ExtensionPopupHost: NSObject, WKUIDelegate, WKNavigationDelegate, NS
             decisionHandler(.cancel)
             return
         }
+        guard let url = navigationAction.request.url,
+              let context,
+              ExtensionPopupWindowController.isAllowedURL(url, context: context) else {
+            decisionHandler(.cancel)
+            return
+        }
         #if VERTICAL_UBO
         if let url = navigationAction.request.url, let context,
            context === UBlockCandidate.shared.context,

@@ -141,17 +141,27 @@ enum ExtensionSocket {
             }
             var request = URLRequest(url: url)
             request.setValue("webkit-extension://\(host)", forHTTPHeaderField: "Origin")
-            if let userAgent, !userAgent.isEmpty {
-                request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            if let cleanUserAgent = Self.sanitizedHeaderValue(userAgent) {
+                request.setValue(cleanUserAgent, forHTTPHeaderField: "User-Agent")
             }
-            if !protocols.isEmpty {
-                request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
+            let cleanProtocols = protocols.compactMap(Self.sanitizedHeaderValue)
+            if !cleanProtocols.isEmpty {
+                request.setValue(cleanProtocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
             }
             let wsTask = ExtensionSocket.session.webSocketTask(with: request)
             wsTask.maximumMessageSize = ExtensionSocket.maxFrameBytes
             wsTask.delegate = self
             self.task = wsTask
             wsTask.resume()
+        }
+
+        private static func sanitizedHeaderValue(_ raw: String?) -> String? {
+            guard let raw,
+                  !raw.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+                return nil
+            }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
         }
 
         private func receiveLoop(for wsTask: URLSessionWebSocketTask) {

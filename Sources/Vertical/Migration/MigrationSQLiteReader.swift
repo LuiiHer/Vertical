@@ -6,17 +6,19 @@ enum MigrationSQLiteReader {
     /// Never modifies the source database and handles locked or WAL-mode databases cleanly.
     static func withReadOnlySnapshot<T>(at dbURL: URL, body: (OpaquePointer) throws -> T) throws -> T {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: dbURL.path), fm.isReadableFile(atPath: dbURL.path) else {
+        guard SecuritySanitizers.isRegularNonSymlinkFile(dbURL),
+              fm.isReadableFile(atPath: dbURL.path) else {
             throw MigrationError.unreadableFile(dbURL.lastPathComponent)
         }
-        if let attrs = try? fm.attributesOfItem(atPath: dbURL.path),
-           let size = attrs[.size] as? NSNumber,
-           size.int64Value > Int64(MigrationSanitizer.maxSQLiteFileBytes) {
+        guard SecuritySanitizers.isRegularNonSymlinkFile(
+            dbURL,
+            maxBytes: UInt64(MigrationSanitizer.maxSQLiteFileBytes)
+        ) else {
             throw MigrationError.fileTooLarge
         }
 
         let tempDir = fm.temporaryDirectory.appendingPathComponent("vertical-migration-sqlite-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: tempDir) }
 
         let destDB = tempDir.appendingPathComponent(dbURL.lastPathComponent)
@@ -26,9 +28,11 @@ enum MigrationSQLiteReader {
             throw MigrationError.unreadableFile(error.localizedDescription)
         }
 
+        let maxSidecarBytes = UInt64(MigrationSanitizer.maxSQLiteFileBytes)
         for suffix in ["-wal", "-shm"] {
             let sidecar = URL(fileURLWithPath: dbURL.path + suffix)
-            if fm.fileExists(atPath: sidecar.path), fm.isReadableFile(atPath: sidecar.path) {
+            if SecuritySanitizers.isRegularNonSymlinkFile(sidecar, maxBytes: maxSidecarBytes),
+               fm.isReadableFile(atPath: sidecar.path) {
                 let destSidecar = URL(fileURLWithPath: destDB.path + suffix)
                 try? fm.copyItem(at: sidecar, to: destSidecar)
             }

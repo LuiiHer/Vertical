@@ -105,6 +105,13 @@ class ReleaseTools(unittest.TestCase):
             self.assertLess(result.stdout.index("stapler validate"), result.stdout.rindex("ditto"))
             self.assertLess(result.stdout.rindex("ditto"), result.stdout.index("mv -f"))
 
+    def test_create_dmg_uses_isolated_workdir_and_safe_applescript_args(self):
+        script = (SCRIPTS / "create-dmg.sh").read_text(encoding="utf-8")
+        self.assertNotIn("mktemp -u", script)
+        self.assertNotIn("/tmp/vertical-dmg-mnt-", script)
+        self.assertIn("work_dir=$(mktemp -d)", script)
+        self.assertIn("osascript - \"$volume_name\" \"$app_bundle_name\" <<'OSA'", script)
+
 
 if __name__ == "__main__":
     unittest.main()

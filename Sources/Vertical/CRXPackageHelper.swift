@@ -437,21 +437,25 @@ final class CRXPackageHelper {
             }
         }
 
-        let destStandardized = destinationDir.standardizedFileURL.path
+        let destStandardized = destinationDir.resolvingSymlinksInPath().standardizedFileURL.path
+        let destPrefix = destStandardized.hasSuffix("/") ? destStandardized : destStandardized + "/"
         for entry in entries {
-            let trimmedEntry = entry.trimmingCharacters(in: .whitespaces)
-            // Zip Slip checks
-            if trimmedEntry.contains("..") || trimmedEntry.hasPrefix("/") || trimmedEntry.hasPrefix("\\") {
-                throw CRXError.zipSlipDetected(trimmedEntry)
+            let cleanEntry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Zip Slip & backslash checks
+            if cleanEntry.contains("..") || cleanEntry.hasPrefix("/") || cleanEntry.hasPrefix("\\")
+                || entry.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+                throw CRXError.zipSlipDetected(entry)
             }
-            let targetPath = destinationDir.appendingPathComponent(trimmedEntry).standardizedFileURL.path
-            guard targetPath.hasPrefix(destStandardized) else {
-                throw CRXError.zipSlipDetected(trimmedEntry)
+            let targetPath = destinationDir.appendingPathComponent(cleanEntry).standardizedFileURL.path
+            guard targetPath == destStandardized || targetPath.hasPrefix(destPrefix) else {
+                throw CRXError.zipSlipDetected(entry)
             }
-            // Check forbidden binary extensions
-            let fileExt = URL(fileURLWithPath: trimmedEntry).pathExtension.lowercased()
+            // Check forbidden binary extensions using normalized component without trailing whitespace bypass.
+            let fileExt = URL(fileURLWithPath: cleanEntry).pathExtension
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
             if forbiddenExtensions.contains(fileExt) {
-                throw CRXError.forbiddenExecutable(trimmedEntry)
+                throw CRXError.forbiddenExecutable(entry)
             }
         }
 

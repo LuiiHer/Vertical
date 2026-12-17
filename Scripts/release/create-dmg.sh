@@ -94,15 +94,19 @@ if [ "$dry_run" -eq 1 ]; then
 fi
 
 mkdir -p "$(dirname "$output_dmg")"
-stage_dir=$(mktemp -d)
-rw_dmg=$(mktemp -u "/tmp/vertical-rw-XXXXXX.dmg")
+work_dir=$(mktemp -d)
+chmod 700 "$work_dir"
+stage_dir="$work_dir/stage"
+rw_dmg="$work_dir/rw.dmg"
+mount_candidate="$work_dir/mnt"
+mkdir -p "$stage_dir" "$mount_candidate"
 mount_point=""
 
 cleanup() {
     if [ -n "$mount_point" ] && mount | grep -Fq "on $mount_point "; then
         hdiutil detach "$mount_point" -quiet || hdiutil detach "$mount_point" -force -quiet || true
     fi
-    rm -rf "$stage_dir" "$rw_dmg"
+    rm -rf "$work_dir"
 }
 trap cleanup EXIT
 
@@ -119,7 +123,8 @@ app_kb=$(du -sk "$stage_dir" | awk '{print $1}')
 dmg_mb=$(( (app_kb / 1024) + 80 ))
 
 hdiutil create -srcfolder "$stage_dir" -volname "$volume_name" -fs HFS+ -format UDRW -size "${dmg_mb}m" "$rw_dmg" >/dev/null
-mount_point=$(hdiutil attach -readwrite -noverify -noautoopen -mountpoint "/tmp/vertical-dmg-mnt-$$" "$rw_dmg" >/dev/null && echo "/tmp/vertical-dmg-mnt-$$")
+hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$mount_candidate" "$rw_dmg" >/dev/null
+mount_point="$mount_candidate"
 [ -n "$mount_point" ] && [ -d "$mount_point" ] || { echo "Error: failed mounting writable DMG." >&2; exit 1; }
 
 cp -f "$icon_path" "$mount_point/.VolumeIcon.icns"
@@ -130,27 +135,31 @@ fi
 
 # Apply minimalist Finder layout when WindowServer/Finder is available; ignore failures in headless CI.
 if [ "$use_finder" -eq 1 ] && pgrep -x Finder >/dev/null 2>&1; then
-    osascript <<OSA >/dev/null 2>&1 || true
-tell application "Finder"
-    tell disk "$volume_name"
-        open
-        set current view of container window to icon view
-        set toolbar visible of container window to false
-        set statusbar visible of container window to false
-        set the bounds of container window to {240, 180, 780, 540}
-        set viewOptions to the icon view options of container window
-        set arrangement of viewOptions to not arranged
-        set icon size of viewOptions to 96
-        set background color of viewOptions to {6168, 6168, 6939}
-        set position of item "$app_bundle_name" of container window to {155, 175}
-        set position of item "Applications" of container window to {385, 175}
-        close
-        open
-        update without registering applications
-        delay 1
-        close
+    osascript - "$volume_name" "$app_bundle_name" <<'OSA' >/dev/null 2>&1 || true
+on run argv
+    set volName to item 1 of argv
+    set appBundleName to item 2 of argv
+    tell application "Finder"
+        tell disk volName
+            open
+            set current view of container window to icon view
+            set toolbar visible of container window to false
+            set statusbar visible of container window to false
+            set the bounds of container window to {240, 180, 780, 540}
+            set viewOptions to the icon view options of container window
+            set arrangement of viewOptions to not arranged
+            set icon size of viewOptions to 96
+            set background color of viewOptions to {6168, 6168, 6939}
+            set position of item appBundleName of container window to {155, 175}
+            set position of item "Applications" of container window to {385, 175}
+            close
+            open
+            update without registering applications
+            delay 1
+            close
+        end tell
     end tell
-end tell
+end run
 OSA
 fi
 

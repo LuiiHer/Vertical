@@ -42,7 +42,7 @@ final class CredentialAutofillHelper {
             kSecAttrService as String: service,
             kSecAttrAccount as String: username,
             kSecValueData as String: passwordData,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         return status == errSecSuccess
