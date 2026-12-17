@@ -2,24 +2,26 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
-        <title>Vertical</title>
+        <title>Vertical Alpha Native</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Wed, 16 Dec 2026 15:20:41 -0400</pubDate>
-            <sparkle:version>47</sparkle:version>
+            <pubDate>Thu, 17 Dec 2026 00:58:22 -0400</pubDate>
+            <sparkle:version>48</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 (Build 47)</h2>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 (Build 48)</h2>
 <ul>
-  <li><strong>QA profile isolation &amp; first-run boundaries:</strong> Enforced fail-closed QA profile isolation and first-run storage boundaries so isolated QA runners never read or mutate user profiles, history, sessions, or export paths.</li>
-  <li><strong>UI &amp; YouTube Shield performance:</strong> Reduced static drag/hover overhead, tightened compositor masking and hibernation cleanup, and eliminated YouTube Shield observer churn.</li>
+  <li><strong>YouTube &amp; UI performance:</strong> Fixed YouTube progress/volume slider drag hijacking, restored <code>video.muted</code> after ad playback, eliminated Peek <code>WKWebView</code> retention leaks, and optimized sidebar rail layout.</li>
+  <li><strong>Extensions compatibility:</strong> Hardened WebExtension storage persistence, MV2/MV3 compatibility, popup lifecycle, and uBOL user-consent handling.</li>
+  <li><strong>Security hardening:</strong> Tightened JavaScript bridge validation, download handling, Keychain/SQLite snapshot isolation, DMG staging, and extension confinement.</li>
+  <li><strong>Sparkle updater UX:</strong> Improved Sparkle update lifecycle feedback and synchronous state flush before relaunch.</li>
 </ul>
 ]]></description>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build47/Vertical-0.1.0-build47-arm64.zip" length="19507071" type="application/octet-stream" sparkle:edSignature="ntpVnohz/kZSIGdz+85PId8QufQqD0RlPBenhDV+jaGLXnKeDbTtGiUvz1oWlB5GwPCyl4Fm4N2YWrULmYOzAg=="></enclosure>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build48/Vertical-0.1.0-build48-arm64.zip" length="20455302" type="application/octet-stream" sparkle:edSignature="tmb7LdtJDKuysUDixQZx5W2xUh9EcNp7ZnQuB6ev3AqXZ7T28O9+E5doDhFlUaDg6EbzOyh7X3uTJ1yIfz4sAQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: +8nXU8fS/gg+ziCxCfd/EbgNecFauKC1SafreCjW/sTAGHICfobEX6CjumA7Oy9uAaP53u1YPj/y6pGJFd5zCw==
-length: 1699
+edSignature: 38MQipCH48D0wCcJmAHCfsf8IeHBfqcrwmm0jM8YRCwT31wK++/6s3psrLj0WfRDH4oIrkd3kIaX878L/JdlBw==
+length: 2007
 -->
