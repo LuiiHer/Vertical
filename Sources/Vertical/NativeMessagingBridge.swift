@@ -381,6 +381,16 @@ enum NativeMessagingHostManifestLocator {
 
     /// Verifies Apple's PasswordManagerBrowserExtensionHelper executable signature against `anchor apple`
     /// and its exact code-signing identifier across all architectures.
+    static func isTrustedApplePasswordManagerHelper(at executableURL: URL) -> Bool {
+        let helper = "System/Library/CoreServices/PasswordManagerBrowserExtensionHelper.app/Contents/MacOS/PasswordManagerBrowserExtensionHelper"
+        let systemPaths = ["/", "/System/Cryptexes/App/"].map {
+            URL(fileURLWithPath: $0 + helper).resolvingSymlinksInPath().path
+        }
+        let executable = executableURL.resolvingSymlinksInPath()
+        return systemPaths.contains(executable.path)
+            && verifyApplePasswordManagerHelperSignature(at: executable)
+    }
+
     static func verifyApplePasswordManagerHelperSignature(at executableURL: URL) -> Bool {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(executableURL as CFURL, [], &staticCode) == errSecSuccess,
@@ -536,7 +546,7 @@ enum NativeMessagingHostManifestLocator {
             expectedOrigin: expectedOrigin,
             directories: searchDirectories ?? systemApplePasswordManagerManifestDirectories(),
             requireRootOwned: true,
-            verifySignature: { verifyApplePasswordManagerHelperSignature(at: $0) }
+            verifySignature: { isTrustedApplePasswordManagerHelper(at: $0) }
         ) {
             return host
         }
