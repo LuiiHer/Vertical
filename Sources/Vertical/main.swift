@@ -112,10 +112,12 @@ if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-bw-synthetic-
     application.run()
     exit(0)
 }
-if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-shield-youtube") {
+if #available(macOS 15.4, *),
+   CommandLine.arguments.contains("--qa-shield-youtube") || CommandLine.arguments.contains("--qa-youtube-real") {
     let qaDelegate = ShieldSyntheticQA()
     application.delegate = qaDelegate
-    application.setActivationPolicy(.regular)
+    let offscreen = CommandLine.arguments.contains("--qa-offscreen")
+    application.setActivationPolicy(offscreen ? .prohibited : .regular)
     application.run()
     exit(0)
 }

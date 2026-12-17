@@ -88,21 +88,51 @@ def main() -> int:
     check(".clipShape(" not in trailing_modifiers,
           "canvas outer container wrapping PageHostRepresentable must not apply .clipShape()")
 
-    # 4. VerticalShieldEngine.swift: ad-class gate in playerObs + bounded/debounced body discovery.
+    # 4. VerticalShieldEngine.swift: ad-class gate in playerObs, ad-mute restore, and bounded/debounced body discovery.
     shield = read_rel("Sources/Vertical/VerticalShieldEngine.swift")
     shield_observer = extract_block(shield, "// 3. Fallback:", 6000)
     check("function onPlayerClassMutation()" in shield_observer
           and "playerObs = new MutationObserver(onPlayerClassMutation)" in shield_observer
-          and "function isAdState(player)" in shield_observer,
-          "YouTube Shield playerObs must gate sweep scheduling on ad-showing/ad-interrupting class state")
+          and "function isAdState(player)" in shield_observer
+          and "function restoreAdMuteIfNeeded(player)" in shield_observer
+          and "savedMutedBeforeAd" in shield_observer,
+          "YouTube Shield playerObs must gate sweep scheduling on ad-showing/ad-interrupting and restore video.muted after ads")
     check("bodyDeadlineTimer = setTimeout(stopBodyDiscovery, 4000)" in shield_observer
           and re.search(r"visibilitychange", shield_observer) is not None
           and "clearSweepTimer()" in shield_observer,
           "YouTube Shield observer must bound body discovery duration and pause cleanly when document is hidden")
 
+    # 5. YouTubePlayerFix.swift: disable -webkit-user-drag & dragstart hijack on YouTube sliders unconditionally.
+    yt_fix = read_rel("Sources/Vertical/YouTubePlayerFix.swift")
+    check("-webkit-user-drag: none !important" in yt_fix
+          and "user-select: none !important" in yt_fix
+          and 'addEventListener("dragstart"' in yt_fix
+          and "event.preventDefault()" in yt_fix,
+          "YouTubePlayerFix must disable -webkit-user-drag and prevent capture dragstart on player sliders")
+    check("YouTubePlayerFix.install(in: pageConfig.userContentController)" in controller,
+          "VerticalController.makeExternalWebView must install YouTubePlayerFix unconditionally for browser pages")
+
+    # 6. BrowserPreview.swift: Peek close() must notify closed callback once even without popoverDidClose.
+    preview = read_rel("Sources/Vertical/BrowserPreview.swift")
+    preview_close = extract_block(preview, "private func notifyClosedOnce()", 800)
+    check("didNotifyClosed = true" in preview_close
+          and "notifyClosedOnce()" in extract_block(preview, "@objc func close()", 500)
+          and "notifyClosedOnce()" in extract_block(preview, "func popoverDidClose(_ notification: Notification)", 250),
+          "BrowserPreview.close() and popoverDidClose() must invoke notifyClosedOnce() to release Peek WKWebView")
+
+    # 7. NativeShellView.swift & AppKitSidebarTreeView.swift: RailWidthFrame decouples frame ticks from sidebar body; cell caches & O(N) removal.
+    check("private struct RailWidthFrame: ViewModifier, Animatable" in shell_view
+          and "if !singleSidebar && !pinned {" in shell_view,
+          "RailReveal must isolate Animatable width frames into RailWidthFrame and skip hidden compact sidebar when pinned")
+    tree_view = read_rel("Sources/Vertical/UI/AppKitSidebarTreeView.swift")
+    check("private enum SidebarTitleHeightCache" in tree_view
+          and "static func titleFontReduction(for titleWidth: CGFloat?)" in tree_view
+          and "recycledIDs.contains(ObjectIdentifier($0))" in tree_view,
+          "AppKitSidebarTreeView must use SidebarTitleHeightCache, normalized titleFontReduction, and Set-based exitingCells removal")
+
     for failure in failures:
         print(f"FAIL: {failure}", file=sys.stderr)
-    print(f"[YOUTUBE_PERF_STATIC] 4 source files checked; {len(failures)} failures")
+    print(f"[YOUTUBE_PERF_STATIC] 7 checks executed; {len(failures)} failures")
     return 1 if failures else 0
 
 

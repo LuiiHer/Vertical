@@ -2824,6 +2824,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             pageConfig.applicationNameForUserAgent = appName
         }
         if !usesSuppliedConfig {
+            YouTubePlayerFix.install(in: pageConfig.userContentController)
             if !privateBrowsing && hibernation != .off && omission != "--qa-causal-omit=hibernation" {
                 pageConfig.userContentController.addUserScript(TabHibernation.monitor)
             }
