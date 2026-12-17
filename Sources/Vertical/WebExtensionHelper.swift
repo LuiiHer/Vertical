@@ -739,7 +739,8 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
               (rec["allSitesConsentResolved"] as? Bool ?? false) == false else {
             return false
         }
-        let hosts = rec["requestedPatterns"] as? [String] ?? []
+        let hosts = Set(rec["requestedPatterns"] as? [String] ?? [])
+            .union(rec["grantedOptionalPatterns"] as? [String] ?? [])
         return !hosts.contains("<all_urls>") && !hosts.contains("*://*/*")
     }
 
@@ -760,20 +761,19 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         }
     }
 
-    func setAllSitesAccess(id: String, granted: Bool) async throws {
+    private func applySiteAccessChange(
+        id: String,
+        mutate: (_ rec: inout [String: Any], _ perms: inout Set<String>, _ hosts: inout Set<String>) -> Void
+    ) async throws {
         guard var rec = extensionsData[id] else { throw CRXError.registryUnavailable }
         let url = try managedURL(for: id, record: rec)
         var perms = Set(rec["requestedPermissions"] as? [String] ?? [])
         var hosts = Set(rec["requestedPatterns"] as? [String] ?? [])
-        if granted {
-            perms.insert(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
-            perms.insert(WKWebExtension.Permission.scripting.rawValue)
-            hosts.insert("<all_urls>")
-        } else {
-            hosts.remove("<all_urls>")
-            hosts.remove("*://*/*")
-            if hosts.isEmpty {
-                perms.remove(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
+        mutate(&rec, &perms, &hosts)
+        let optionalHosts = Set(rec["grantedOptionalPatterns"] as? [String] ?? [])
+        if hosts.isEmpty && optionalHosts.isEmpty {
+            perms.remove(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
+            if contexts[id]?.webExtension.requestedPermissions.contains(.scripting) != true {
                 perms.remove(WKWebExtension.Permission.scripting.rawValue)
             }
         }
@@ -794,39 +794,32 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         ExtensionTrim.rulesBuilt()
     }
 
-    func setSiteAccess(id: String, host: String, granted: Bool) async throws {
-        let normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalized.isEmpty, var rec = extensionsData[id] else { throw CRXError.registryUnavailable }
-        let url = try managedURL(for: id, record: rec)
-        let pattern = "*://\(normalized)/*"
-        var perms = Set(rec["requestedPermissions"] as? [String] ?? [])
-        var hosts = Set(rec["requestedPatterns"] as? [String] ?? [])
-        if granted {
-            perms.insert(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
-            perms.insert(WKWebExtension.Permission.scripting.rawValue)
-            hosts.insert(pattern)
-        } else {
-            hosts.remove(pattern)
-            if hosts.isEmpty {
-                perms.remove(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
-                perms.remove(WKWebExtension.Permission.scripting.rawValue)
+    func setAllSitesAccess(id: String, granted: Bool) async throws {
+        try await applySiteAccessChange(id: id) { _, perms, hosts in
+            if granted {
+                perms.insert(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
+                perms.insert(WKWebExtension.Permission.scripting.rawValue)
+                hosts.insert("<all_urls>")
+            } else {
+                hosts.remove("<all_urls>")
+                hosts.remove("*://*/*")
             }
         }
-        rec["requestedPermissions"] = perms.sorted()
-        rec["requestedPatterns"] = hosts.sorted()
-        rec["allSitesConsentResolved"] = true
-        var records = extensionsData
-        records[id] = rec
-        let existing = contexts[id]
-        let candidate = try await makeContext(url: url, record: rec)
-        try updateContext(from: existing, to: candidate, records: records)
-        contexts[id] = candidate
-        reloadExtensionInIsolatedScopes(id: id, record: rec)
-        ExtensionCompatibilityEngine.shared.observe(context: candidate, extensionID: id)
-        if rec["enabled"] as? Bool ?? true {
-            wakeBackgroundContent(for: candidate)
+    }
+
+    func setSiteAccess(id: String, host: String, granted: Bool) async throws {
+        let normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { throw CRXError.registryUnavailable }
+        let pattern = "*://\(normalized)/*"
+        try await applySiteAccessChange(id: id) { _, perms, hosts in
+            if granted {
+                perms.insert(WKWebExtension.Permission.declarativeNetRequestWithHostAccess.rawValue)
+                perms.insert(WKWebExtension.Permission.scripting.rawValue)
+                hosts.insert(pattern)
+            } else {
+                hosts.remove(pattern)
+            }
         }
-        ExtensionTrim.rulesBuilt()
     }
 
     #if VERTICAL_UBO
@@ -1270,6 +1263,7 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         let enabled = archived["enabled"] as? Bool ?? true
         try updateContext(from: contexts[id], to: enabled ? candidate : nil, records: records)
         contexts[id] = candidate
+        reloadExtensionInIsolatedScopes(id: id, record: archived)
         ExtensionCompatibilityEngine.shared.resetRuntimeState(for: id)
         if enabled {
             ExtensionCompatibilityEngine.shared.observe(context: candidate, extensionID: id)
@@ -1413,9 +1407,12 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
             if let warning = ExtensionCompatibilityEngine.shared.report(for: id)?.userFacingWarning {
                 metadata["compatibilityWarning"] = warning
             }
+            let grantedPermissions = Set(record["requestedPermissions"] as? [String] ?? [])
+                .union(record["grantedOptionalPermissions"] as? [String] ?? [])
             let grantedHosts = Set(record["requestedPatterns"] as? [String] ?? [])
                 .union(record["grantedOptionalPatterns"] as? [String] ?? [])
             metadata["hasAllSitesAccess"] = grantedHosts.contains("<all_urls>") || grantedHosts.contains("*://*/*")
+            metadata["grantedPermissions"] = grantedPermissions.sorted()
             metadata["grantedHosts"] = grantedHosts.sorted()
             return metadata
         }
@@ -1448,12 +1445,17 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         var candidates: [String: String] = [:]
         if let icons = json["icons"] as? [String: String] {
             candidates = icons
-        } else if let action = json["action"] as? [String: Any],
-                  let defIcons = action["default_icon"] as? [String: String] {
-            candidates = defIcons
-        } else if let action = json["action"] as? [String: Any],
-                  let single = action["default_icon"] as? String {
-            candidates = ["48": single]
+        } else {
+            for key in ["action", "browser_action", "page_action"] {
+                guard let action = json[key] as? [String: Any] else { continue }
+                if let defIcons = action["default_icon"] as? [String: String], !defIcons.isEmpty {
+                    candidates = defIcons
+                    break
+                } else if let single = action["default_icon"] as? String, !single.isEmpty {
+                    candidates = ["48": single]
+                    break
+                }
+            }
         }
         guard !candidates.isEmpty else {
             iconPathCache[directory.path] = ""
@@ -1570,6 +1572,9 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
             if let existing = scope.contexts.removeValue(forKey: id) {
                 NativeMessagingBridge.shared.closeSessions(forContextUniqueID: existing.uniqueIdentifier)
                 NativeMessagingBridge.shared.invalidateIntegrity(forContextUniqueID: existing.uniqueIdentifier)
+                ExtensionOffscreen.close(for: existing.uniqueIdentifier)
+                ExtensionWatch.workerGone(of: existing.uniqueIdentifier)
+                ExtensionSocket.closeAll(for: existing)
                 pendingFocusReplays.invalidate(ObjectIdentifier(existing))
                 try? scope.controller.unload(existing)
             }
@@ -1675,6 +1680,14 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         #else
         let preferNativeForLegacyQA = false
         #endif
+
+        if !preferNativeForLegacyQA, ExtensionPopupHost.shared.matchesShownContext(ctx) {
+            ExtensionPopupHost.shared.close()
+            if let diagnosticID {
+                BitwardenPopupDiagnostics.shared.finish(diagnosticID, reason: "popup_toggled")
+            }
+            return true
+        }
 
         if !preferNativeForLegacyQA,
            let popupURL = ExtensionPopupHost.popupURL(for: ctx),
@@ -1792,7 +1805,12 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         let scope = scopeID(for: controller)
         let matchingWindows = VerticalController.openWindows.filter { $0.hasTabsInExtensionScope(scope) }
         let matchingPopups = popupWindows.filter { $0.extensionID == extensionContext.uniqueIdentifier }
-        return matchingWindows + matchingPopups
+        var combined: [any WKWebExtensionWindow] = matchingWindows + matchingPopups
+        if let focused = webExtensionController(controller, focusedWindowFor: extensionContext) {
+            combined.removeAll { $0 === focused }
+            combined.insert(focused, at: 0)
+        }
+        return combined
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, focusedWindowFor extensionContext: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
@@ -1839,7 +1857,7 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         }
         let urlStr = configuration.url?.absoluteString ?? "vertical://newtab"
         let targetSpaceID = win.spaceIDForExtensionScope(scope)
-        let tab = win.addTabFromExtension(urlStr, pinned: configuration.shouldBePinned, spaceID: targetSpaceID)
+        let tab = win.addTabFromExtension(urlStr, pinned: configuration.shouldBePinned, spaceID: targetSpaceID, active: configuration.shouldBeActive)
         if configuration.shouldBeActive {
             win.activateFromExtension(tab)
         }
@@ -1961,7 +1979,8 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         } else {
             popupURL = ExtensionPopupHost.popupURL(for: extensionContext)
         }
-        let anchor = hostWin?.extensionPopupAnchor(for: extensionContext.uniqueIdentifier)
+        let baseID = baseExtensionID(for: extensionContext) ?? extensionContext.uniqueIdentifier
+        let anchor = hostWin?.extensionPopupAnchor(for: baseID)
             ?? (rect: NSRect(x: contentView.bounds.maxX - 102, y: contentView.bounds.maxY - 34, width: 28, height: 28), edge: .minY)
         if let popupURL, action.presentsPopup {
             action.closePopup()
@@ -1980,6 +1999,14 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         }
         let shown = showPopup(action, for: extensionContext, relativeTo: anchor.rect, of: contentView, preferredEdge: anchor.edge)
         completionHandler(shown ? nil : NSError(domain: "WebExtensionHelper", code: 404))
+    }
+
+    func webExtensionController(_ controller: WKWebExtensionController,
+                                didUpdate action: WKWebExtension.Action,
+                                forExtensionContext context: WKWebExtensionContext) {
+        guard isKnownController(controller), context.isLoaded else { return }
+        presentationRevision &+= 1
+        onRegistryChanged?()
     }
 
     // MARK: - Runtime consent
@@ -2035,8 +2062,41 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
                     var existing = Set(rec[persistKey] as? [String] ?? [])
                     existing.formUnion(labels)
                     rec[persistKey] = existing.sorted()
+                    if persistKey == "grantedOptionalPatterns",
+                       existing.contains("<all_urls>") || existing.contains("*://*/*") {
+                        rec["allSitesConsentResolved"] = true
+                    }
                     records[extID] = rec
-                    try? self.persist(records)
+                    if (try? self.persist(records)) != nil {
+                        self.extensionsData = records
+                    }
+                    let hasAnyHostAccess = !(rec["requestedPatterns"] as? [String] ?? []).isEmpty
+                        || !(rec["grantedOptionalPatterns"] as? [String] ?? []).isEmpty
+                    let hasDNR = (rec["requestedPermissions"] as? [String] ?? []).contains(WKWebExtension.Permission.declarativeNetRequest.rawValue)
+                        || (rec["grantedOptionalPermissions"] as? [String] ?? []).contains(WKWebExtension.Permission.declarativeNetRequest.rawValue)
+                    let grantDNRHosts = hasAnyHostAccess && hasDNR && context.webExtension.requestedPermissions.contains(.declarativeNetRequest)
+                    let siblingContexts = [self.contexts[extID]].compactMap { $0 }
+                        + self.isolatedScopes.values.compactMap { $0.contexts[extID] }
+                    for peer in siblingContexts where peer !== context && peer.isLoaded {
+                        if let grantedPerms = values as? Set<WKWebExtension.Permission> {
+                            for perm in grantedPerms {
+                                peer.setPermissionStatus(.grantedExplicitly, for: perm)
+                            }
+                        }
+                        if let grantedPatterns = values as? Set<WKWebExtension.MatchPattern> {
+                            for pattern in grantedPatterns {
+                                peer.setPermissionStatus(.grantedExplicitly, for: pattern)
+                            }
+                        }
+                        if grantDNRHosts {
+                            peer.setPermissionStatus(.grantedExplicitly, for: .declarativeNetRequestWithHostAccess)
+                        }
+                    }
+                    if grantDNRHosts {
+                        context.setPermissionStatus(.grantedExplicitly, for: .declarativeNetRequestWithHostAccess)
+                    }
+                    self.onRegistryChanged?()
+                    ExtensionTrim.rulesBuilt()
                 }
             }
             completion(values, isExtensionUI ? nil : Date().addingTimeInterval(3600))

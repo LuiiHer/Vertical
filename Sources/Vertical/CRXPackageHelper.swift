@@ -535,6 +535,11 @@ final class CRXPackageHelper {
         if let optPerms = json["optional_permissions"] as? [String] {
             optionalPermissions.append(contentsOf: optPerms)
         }
+        if let optHosts = json["optional_host_permissions"] as? [String] {
+            for host in optHosts where !optionalPermissions.contains(host) {
+                optionalPermissions.append(host)
+            }
+        }
 
         var hostPermissions = (json["permissions"] as? [String] ?? [])
             .filter { $0.contains("://") || $0 == "<all_urls>" }
@@ -559,9 +564,17 @@ final class CRXPackageHelper {
         var icons: [String: String] = [:]
         if let iconDict = json["icons"] as? [String: String] {
             icons = iconDict
-        } else if let action = json["action"] as? [String: Any],
-                  let defaultIcon = action["default_icon"] as? [String: String] {
-            icons = defaultIcon
+        } else {
+            for key in ["action", "browser_action", "page_action"] {
+                guard let action = json[key] as? [String: Any] else { continue }
+                if let defaultIcon = action["default_icon"] as? [String: String], !defaultIcon.isEmpty {
+                    icons = defaultIcon
+                    break
+                } else if let defaultIconStr = action["default_icon"] as? String, !defaultIconStr.isEmpty {
+                    icons = ["default": defaultIconStr]
+                    break
+                }
+            }
         }
 
         return StagedExtensionInfo(
