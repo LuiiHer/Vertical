@@ -16,6 +16,7 @@ private final class WeakGrabMessageHandler: NSObject, WKScriptMessageHandler {
 @MainActor
 final class GrabBridge {
     static let messageHandlerName = "verticalGrab"
+    static let contentWorld = WKContentWorld.world(name: "VerticalGrab")
 
     private weak var activeWebView: WKWebView?
     private var activeTabID: String?
@@ -32,23 +33,27 @@ final class GrabBridge {
         deactivate()
         let token = UUID().uuidString
         let controller = webView.configuration.userContentController
-        controller.removeScriptMessageHandler(forName: Self.messageHandlerName)
-        controller.add(WeakGrabMessageHandler(self), name: Self.messageHandlerName)
+        controller.removeScriptMessageHandler(forName: Self.messageHandlerName, contentWorld: Self.contentWorld)
+        controller.add(WeakGrabMessageHandler(self), contentWorld: Self.contentWorld, name: Self.messageHandlerName)
 
         activeWebView = webView
         activeTabID = tabID
         sessionToken = token
         registeredController = controller
 
+        // The overlay runs in an isolated content world so hostile page scripts can
+        // neither see the message handler nor read the session token.
         let script = Self.buildOverlayScript(token: token)
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.evaluateJavaScript(script, in: nil, in: Self.contentWorld, completionHandler: nil)
     }
 
     func deactivate() {
         if let webView = activeWebView {
-            webView.evaluateJavaScript("window.__verticalGrabCleanup && window.__verticalGrabCleanup();", completionHandler: nil)
+            webView.evaluateJavaScript(
+                "window.__verticalGrabCleanup && window.__verticalGrabCleanup();",
+                in: nil, in: Self.contentWorld, completionHandler: nil)
         }
-        registeredController?.removeScriptMessageHandler(forName: Self.messageHandlerName)
+        registeredController?.removeScriptMessageHandler(forName: Self.messageHandlerName, contentWorld: Self.contentWorld)
         registeredController = nil
         activeWebView = nil
         activeTabID = nil
@@ -57,6 +62,8 @@ final class GrabBridge {
 
     func handleMessage(_ message: WKScriptMessage) {
         guard message.name == Self.messageHandlerName,
+              message.world == Self.contentWorld,
+              message.frameInfo.isMainFrame,
               let webView = activeWebView,
               message.webView === webView,
               let expectedToken = sessionToken,

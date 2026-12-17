@@ -112,12 +112,54 @@ if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-bw-synthetic-
     application.run()
     exit(0)
 }
-if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-shield-youtube") {
+if #available(macOS 15.4, *),
+   CommandLine.arguments.contains("--qa-shield-youtube") || CommandLine.arguments.contains("--qa-youtube-real") {
     let qaDelegate = ShieldSyntheticQA()
     application.delegate = qaDelegate
-    application.setActivationPolicy(.regular)
+    let offscreen = CommandLine.arguments.contains("--qa-offscreen")
+    application.setActivationPolicy(offscreen ? .prohibited : .regular)
     application.run()
     exit(0)
+}
+if let idx = CommandLine.arguments.firstIndex(of: "--qa-sparkle-ux"),
+   CommandLine.arguments.count > idx + 1 {
+    MainActor.assumeIsolated {
+        let mode = CommandLine.arguments[idx + 1]
+        let extra = Array(CommandLine.arguments.dropFirst(idx + 2))
+        let qaDelegate = SparkleUXQA(mode: mode, args: extra)
+        application.delegate = qaDelegate
+        application.setActivationPolicy(.accessory)
+        application.run()
+        exit(qaDelegate.status)
+    }
+}
+if let markerPath = Bundle.main.object(forInfoDictionaryKey: "VerticalQASparkleRelaunchMarker") as? String,
+   !markerPath.isEmpty {
+    MainActor.assumeIsolated {
+        let fm = FileManager.default
+        if let root = BrowserProfile.current.root,
+           let tempBase = try? QAIsolationGuard.canonicalTemporaryBase(),
+           let validMarker = try? QAIsolationGuard.validatedTemporaryDirectory(
+               URL(fileURLWithPath: markerPath).deletingLastPathComponent(),
+               within: tempBase
+           ) {
+            let markerURL = validMarker.appendingPathComponent(URL(fileURLWithPath: markerPath).lastPathComponent)
+            let sessionPreserved = BrowserProfile.current.sessionFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.contains("preserved-across-relaunch") ?? false
+            let info = Bundle.main.infoDictionary ?? [:]
+            let payload: [String: Any] = [
+                "shortVersion": info["CFBundleShortVersionString"] as? String ?? "",
+                "buildVersion": info["CFBundleVersion"] as? String ?? "",
+                "bundleIdentifier": Bundle.main.bundleIdentifier ?? "",
+                "profileRoot": root.path,
+                "sessionPreserved": sessionPreserved,
+            ]
+            if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
+                try? fm.createDirectory(at: validMarker, withIntermediateDirectories: true)
+                try? data.write(to: markerURL)
+            }
+        }
+        exit(0)
+    }
 }
 #endif
 let controller = VerticalController()

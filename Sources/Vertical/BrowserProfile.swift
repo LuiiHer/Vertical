@@ -67,6 +67,7 @@ struct BrowserProfile {
         }
         #endif
         let isQA = forceQA || bundleIdentifier == "com.vertical.webkit.qa"
+            || (bundleIdentifier?.hasPrefix("com.vertical.webkit.qa.") ?? false)
             || arguments.contains { $0 == "--qa" || $0.hasPrefix("--qa-") }
         if isQA {
             let temp = try? QAIsolationGuard.canonicalTemporaryBase(temporaryDirectory)
@@ -80,6 +81,23 @@ struct BrowserProfile {
                 }
                 return Self(qaID: fixture.identifier, root: nil, sessionFile: nil, websiteStoreID: nil)
             }
+            #if VERTICAL_ISOLATED_BUILD
+            if let temp,
+               let rawIsolatedDir = Bundle.main.object(forInfoDictionaryKey: "VerticalQAIsolatedProfileDir") as? String,
+               !rawIsolatedDir.isEmpty,
+               let directory = try? QAIsolationGuard.validatedTemporaryDirectory(
+                   URL(fileURLWithPath: rawIsolatedDir, isDirectory: true),
+                   within: temp
+               ) {
+                let id = UUID()
+                return Self(
+                    qaID: id,
+                    root: directory,
+                    sessionFile: directory.appendingPathComponent("session.json"),
+                    websiteStoreID: nil
+                )
+            }
+            #endif
             let id = UUID()
             let directory = temp?.appendingPathComponent("vertical-qa-\(id.uuidString)", isDirectory: true)
             return Self(qaID: id, root: directory, sessionFile: nil, websiteStoreID: nil)

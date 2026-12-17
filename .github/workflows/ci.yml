@@ -26,6 +26,10 @@ jobs:
           python3 Scripts/check-qa-isolation.py
           python3 Scripts/check-sidebar-projection.py
           python3 Scripts/check-security-transports.py
+          python3 Scripts/check-security-hardening.py
+          python3 Scripts/check-extensions.py
+          python3 Tests/check-youtube-perf-static.py
+          python3 Scripts/check-unit-suites.py
           python3 -m unittest Tests/check-release-tools.py
       - name: Validate curated source snapshot (including docs and metadata)
         shell: bash

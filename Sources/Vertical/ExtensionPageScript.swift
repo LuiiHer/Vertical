@@ -112,6 +112,12 @@ enum ExtensionPageScript {
 
             guard context.hasPermission(.scripting) || ExtensionPageScript.mayScript(pageURL, manifest: context.webExtension.manifest, hasScripting: false),
                   context.hasAccess(to: pageURL),
+                  SecuritySanitizers.matchingSecurityOrigin(
+                      scheme: message.frameInfo.securityOrigin.protocol,
+                      host: message.frameInfo.securityOrigin.host,
+                      port: message.frameInfo.securityOrigin.port,
+                      against: pageURL
+                  ),
                   let cleanPath = ExtensionPageScript.normalized(rawPath),
                   ExtensionPageScript.accessible(cleanPath, to: pageURL, manifest: context.webExtension.manifest) else {
                 replyHandler(nil, "Page script not permitted for \(pageURL.host ?? "")")
@@ -119,8 +125,7 @@ enum ExtensionPageScript {
             }
 
             let fileURL = rootDirectory.appendingPathComponent(cleanPath).standardizedFileURL
-            let rootPath = rootDirectory.standardizedFileURL.path
-            guard fileURL.path.hasPrefix(rootPath + "/"),
+            guard SecuritySanitizers.isContainedRegularFile(fileURL, inside: rootDirectory),
                   let source = try? String(contentsOf: fileURL, encoding: .utf8) else {
                 replyHandler(nil, "Page script file unavailable")
                 return

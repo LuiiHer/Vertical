@@ -200,13 +200,29 @@ enum VerticalShieldEngine {
             }
           }
 
+          var savedMutedBeforeAd = null;
+
           function isAdState(player) {
             return !!(player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting")));
           }
 
+          function restoreAdMuteIfNeeded(player) {
+            if (savedMutedBeforeAd === null) return;
+            var targetMuted = savedMutedBeforeAd;
+            savedMutedBeforeAd = null;
+            var p = (player && player.isConnected) ? player : document.querySelector(".html5-video-player");
+            var video = p ? p.querySelector("video") : null;
+            if (video && video.muted !== targetMuted) {
+              video.muted = targetMuted;
+            }
+          }
+
           function sweepPlayerAd() {
             sweepTimer = null;
-            if (!window.__verticalShieldActive) return;
+            if (!window.__verticalShieldActive) {
+              restoreAdMuteIfNeeded(observedPlayer);
+              return;
+            }
             var player = observedPlayer && observedPlayer.isConnected ? observedPlayer : document.querySelector(".html5-video-player");
             if (!player) return;
             if (player !== observedPlayer) {
@@ -215,7 +231,12 @@ enum VerticalShieldEngine {
             if (isAdState(player)) {
               var video = player.querySelector("video");
               if (video) {
-                video.muted = true;
+                if (savedMutedBeforeAd === null) {
+                  savedMutedBeforeAd = !!video.muted;
+                }
+                if (!video.muted) {
+                  video.muted = true;
+                }
                 if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {
                   try { video.currentTime = video.duration; } catch (_) {}
                 }
@@ -224,6 +245,8 @@ enum VerticalShieldEngine {
               if (skipBtn && typeof skipBtn.click === "function") {
                 try { skipBtn.click(); } catch (_) {}
               }
+            } else {
+              restoreAdMuteIfNeeded(player);
             }
           }
 
@@ -235,6 +258,7 @@ enum VerticalShieldEngine {
           function onPlayerClassMutation() {
             if (!window.__verticalShieldActive || !isAdState(observedPlayer)) {
               clearSweepTimer();
+              restoreAdMuteIfNeeded(observedPlayer);
               return;
             }
             scheduleSweep();

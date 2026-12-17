@@ -448,14 +448,25 @@ public final class BrowserState {
 
     // Software Updates (Sparkle 2)
     public var appShortVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
-    public var appBuildVersion: String = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
+    public var appBuildVersion: String = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "48"
+    var updateChannelKind: UpdateManager.UpdateChannel = .unconfigured
     public var isUpdateFeedConfigured: Bool = false
+    public var hasValidUpdatePublicKey: Bool = false
+    public var canCheckForUpdates: Bool = true
     public var automaticUpdateChecks: Bool = false
     public var automaticUpdateDownloads: Bool = false
+    public var pendingInstallOnQuitVersion: String? = nil
+    public var privateUpdateChannelEnabled: Bool = false
+    public var privateUpdateFeedURL: String = ""
+    public var privateUpdateFeedback: String? = nil
+    public var privateUpdateFeedbackIsError: Bool = false
     public var updateStatusMessage: String = ""
     var onCheckForUpdates: (() -> Void)?
+    var onInstallPendingUpdateNow: (() -> Void)?
     var onSetAutomaticUpdateChecks: ((Bool) -> Void)?
     var onSetAutomaticUpdateDownloads: ((Bool) -> Void)?
+    var onSetPrivateUpdateChannelEnabled: ((Bool) -> Void)?
+    var onApplyPrivateUpdateFeedURL: ((String) -> Void)?
 
     // Contextual Autofocus (P0)
     public enum FocusTarget: Equatable {

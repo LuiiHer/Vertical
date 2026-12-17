@@ -10,6 +10,7 @@ struct SettingsView: View {
     let onSelectSection: (SettingsSection) -> Void
     @State private var homeDraft = ""
     @State private var homeInvalid = false
+    @State private var privateFeedDraft = ""
     let onSetPreference: (String, String) -> Void
     let onSelectSpace: (String) -> Void
     let onCreateSpace: () -> Void
@@ -878,9 +879,9 @@ struct SettingsView: View {
             cardContainer {
                 VStack(alignment: .leading, spacing: 10) {
                     settingsRow(tr("Canal de actualizaciones")) {
-                        Text(state.isUpdateFeedConfigured ? tr("HTTPS + EdDSA activo") : tr("Manual (Pre-Alpha)"))
+                        Text(updateChannelBadgeTitle)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(state.isUpdateFeedConfigured ? Color.green : palette.secondary)
+                            .foregroundStyle(updateChannelBadgeColor)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Color.white.opacity(0.08))
@@ -891,6 +892,23 @@ struct SettingsView: View {
                         Button(tr("Buscar actualizaciones…")) {
                             state.onCheckForUpdates?()
                         }
+                        .disabled(state.isUpdateFeedConfigured && !state.canCheckForUpdates)
+                    }
+
+                    if let pendingVersion = state.pendingInstallOnQuitVersion {
+                        HStack(spacing: 8) {
+                            Text(tr("Actualización %@ lista para instalar al cerrar.", pendingVersion))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(palette.secondary)
+                            Spacer()
+                            Button(tr("Instalar y reiniciar ahora")) {
+                                state.onInstallPendingUpdateNow?()
+                            }
+                            .controlSize(.small)
+                        }
+                        .padding(8)
+                        .background(Color.accentColor.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
 
                     Toggle(isOn: Binding(
@@ -900,7 +918,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tr("Comprobar actualizaciones automáticamente"))
                                 .font(.system(size: 13))
-                            Text(tr("Solo se consulta el canal oficial HTTPS si activas esta opción o pulsas Buscar actualizaciones."))
+                            Text(tr("Solo se consulta el canal configurado si activas esta opción o pulsas Buscar actualizaciones."))
                                 .font(.system(size: 11))
                                 .foregroundStyle(palette.secondary)
                         }
@@ -921,13 +939,78 @@ struct SettingsView: View {
                     }
                     .disabled(!state.isUpdateFeedConfigured || !state.automaticUpdateChecks)
 
+                    Divider().opacity(0.2)
+
+                    Toggle(isOn: Binding(
+                        get: { state.privateUpdateChannelEnabled },
+                        set: { state.onSetPrivateUpdateChannelEnabled?($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("Canal privado local (opt-in)"))
+                                .font(.system(size: 13))
+                            Text(tr("Usa un feed local loopback o HTTPS privado con verificación EdDSA y Developer ID sin alterar el canal público."))
+                                .font(.system(size: 11))
+                                .foregroundStyle(palette.secondary)
+                        }
+                    }
+                    .disabled(!state.hasValidUpdatePublicKey)
+
+                    if state.privateUpdateChannelEnabled {
+                        settingsRow(tr("URL del canal privado")) {
+                            TextField(tr("URL del canal privado"), text: $privateFeedDraft, prompt: Text(tr("http://127.0.0.1:8787/appcast.xml")))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(maxWidth: 250)
+                                .onSubmit { state.onApplyPrivateUpdateFeedURL?(privateFeedDraft) }
+                            Button(tr("Aplicar")) {
+                                state.onApplyPrivateUpdateFeedURL?(privateFeedDraft)
+                            }
+                        }
+                    }
+
+                    if let feedback = state.privateUpdateFeedback, !feedback.isEmpty {
+                        Text(feedback)
+                            .font(.system(size: 11))
+                            .foregroundStyle(state.privateUpdateFeedbackIsError ? Color.red : Color.green)
+                    }
+
                     if !state.updateStatusMessage.isEmpty {
                         Text(state.updateStatusMessage)
                             .font(.system(size: 11))
                             .foregroundStyle(palette.secondary)
                     }
                 }
+                .onAppear {
+                    privateFeedDraft = state.privateUpdateFeedURL
+                }
+                .onChange(of: state.privateUpdateFeedURL) { _, updated in
+                    if privateFeedDraft != updated {
+                        privateFeedDraft = updated
+                    }
+                }
             }
+        }
+    }
+
+    private var updateChannelBadgeTitle: String {
+        switch state.updateChannelKind {
+        case .privateLocal:
+            return tr("Canal privado local (EdDSA)")
+        case .publicHTTPS:
+            return tr("HTTPS + EdDSA activo")
+        case .unconfigured:
+            return tr("Manual (Pre-Alpha)")
+        }
+    }
+
+    private var updateChannelBadgeColor: Color {
+        switch state.updateChannelKind {
+        case .privateLocal:
+            return .blue
+        case .publicHTTPS:
+            return .green
+        case .unconfigured:
+            return palette.secondary
         }
     }
 
