@@ -1,6 +1,6 @@
 # Vertical macOS Distribution & Updates Guide
 
-[Build 48](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build48) (`0.1.0`, `CFBundleVersion = 48`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) serves Build 48. The opt-in private local channel remains available for isolated local testing without affecting the public feed. See [installation](../INSTALLATION.md) for the public download.
+[Build 49](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build49) (`0.1.0`, `CFBundleVersion = 49`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) serves Build 49. The opt-in private local channel remains available for isolated local testing without affecting the public feed. See [installation](../INSTALLATION.md) for the public download.
 
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).
@@ -9,7 +9,7 @@
 - **Bundle Identifier & Profile Continuity**: `com.vertical.webkit` and `~/Library/Application Support/Vertical WebKit` remain unchanged across updates.
 
 ## 2. Sparkle 2 Integration
-- **Pinned Dependency**: `https://github.com/sparkle-project/Sparkle` `2.9.6` (`Package.swift` + `Package.resolved`), embedded at `Contents/Frameworks/Sparkle.framework` with `@executable_path/../Frameworks` rpath.
+- **Pinned Dependency**: `https://github.com/sparkle-project/Sparkle` `2.11.0` (`Package.swift` + `Package.resolved`), embedded at `Contents/Frameworks/Sparkle.framework` with `@executable_path/../Frameworks` rpath.
 - **User Consent & Privacy**:
   - `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate` default to `false` (strictly opt-in).
   - Sparkle system-profile reporting is disabled (`sendsSystemProfile = false`, `SUEnableSystemProfiling = false`).
