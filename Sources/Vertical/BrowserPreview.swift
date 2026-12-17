@@ -298,6 +298,8 @@ final class VerticalWebView: WKWebView {
         onPageContextAction?(box.action)
     }
 
+    override var mouseDownCanMoveWindow: Bool { false }
+
     var acceptsPageInput: Bool {
         guard let superview, let window, !window.isMiniaturized, !isHiddenOrHasHiddenAncestor else {
             return false
@@ -430,12 +432,22 @@ final class PreviewLinkHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-private final class PreviewInteractionPanel: NSPanel {
+final class PreviewInteractionPanel: NSPanel {
     var onUserInteraction: ((NSEvent) -> Void)?
+    weak var pageWebView: WKWebView?
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
-        case .leftMouseDown, .leftMouseUp, .keyDown:
+        case .leftMouseDown:
+            let inPage = pageWebView.map { contentView?.hitTest(event.locationInWindow)?.isDescendant(of: $0) == true } ?? false
+            isMovableByWindowBackground = !inPage
+            onUserInteraction?(event)
+        case .leftMouseUp:
+            onUserInteraction?(event)
+            super.sendEvent(event)
+            isMovableByWindowBackground = true
+            return
+        case .keyDown:
             onUserInteraction?(event)
         default:
             break
@@ -506,6 +518,7 @@ final class BrowserPreview: NSObject, NSPopoverDelegate, NSTextFieldDelegate {
         let panel = PreviewInteractionPanel(contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: false)
+        panel.pageWebView = web
         panel.onUserInteraction = { [weak self, weak panel] event in
             guard let self, let panel else { return }
             let isInPage: Bool
