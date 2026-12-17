@@ -20,19 +20,13 @@ struct WindowDragView: NSViewRepresentable {
     func updateNSView(_ nsView: WindowDragStrip, context: Context) {}
 }
 
-private struct RailReveal<Compact: View, Expanded: View, Backdrop: View>: View, Animatable {
+private struct RailWidthFrame: ViewModifier, Animatable {
     var width: CGFloat
     let resting: CGFloat
     let alignment: Alignment
     let open: Bool
     let pinned: Bool
-    let reduceMotion: Bool
     let singleSidebar: Bool
-    // Only the backdrop depends on the interpolated width. Keep the sidebar
-    // inputs stable while SwiftUI lays out each frame of the reveal.
-    @ViewBuilder let compact: Compact
-    @ViewBuilder let expanded: Expanded
-    @ViewBuilder let backdrop: (CGFloat) -> Backdrop
 
     var animatableData: CGFloat {
         get { width }
@@ -46,32 +40,47 @@ private struct RailReveal<Compact: View, Expanded: View, Backdrop: View>: View, 
         }
     }
 
-    private var closingProgress: Double {
-        min(1, max(0, (width - resting) / 18))
+    func body(content: Content) -> some View {
+        let visibleWidth = singleSidebar ? max(resting, width) : max(0, width)
+        content
+            .frame(width: visibleWidth, alignment: alignment)
+            .clipped()
     }
+}
+
+private struct RailReveal<Compact: View, Expanded: View, Backdrop: View>: View {
+    let width: CGFloat
+    let resting: CGFloat
+    let alignment: Alignment
+    let open: Bool
+    let pinned: Bool
+    let reduceMotion: Bool
+    let singleSidebar: Bool
+    @ViewBuilder let compact: Compact
+    @ViewBuilder let expanded: Expanded
+    @ViewBuilder let backdrop: () -> Backdrop
 
     var body: some View {
-        let visibleWidth = singleSidebar ? max(resting, width) : max(0, width)
-        let expandedAmount = pinned || open ? 1 : closingProgress
+        let expandedVisible = singleSidebar || open || pinned
         ZStack(alignment: alignment) {
-            if !singleSidebar {
+            if !singleSidebar && !pinned {
                 compact
-                    .opacity(1 - expandedAmount)
-                    .animation(open && !reduceMotion ? .easeOut(duration: 0.09) : nil, value: open)
-                    .allowsHitTesting(!open && !pinned && closingProgress == 0)
-                    .accessibilityHidden(open || pinned)
+                    .opacity(open ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: open ? 0.09 : 0.14), value: open)
+                    .allowsHitTesting(!open)
+                    .accessibilityHidden(open)
             }
             expanded
-                .opacity(singleSidebar ? 1 : expandedAmount)
-                .animation(!singleSidebar && open && !reduceMotion ? .easeInOut(duration: 0.16) : nil, value: open)
-                .allowsHitTesting(singleSidebar || open || pinned)
-                .accessibilityHidden(!singleSidebar && !open && !pinned)
+                .opacity(expandedVisible ? 1 : 0)
+                .animation(!singleSidebar && !reduceMotion ? .easeInOut(duration: open ? 0.16 : 0.14) : nil, value: open)
+                .allowsHitTesting(expandedVisible)
+                .accessibilityHidden(!expandedVisible)
         }
-        .frame(width: visibleWidth, alignment: alignment)
-        .clipped()
+        .modifier(RailWidthFrame(width: width, resting: resting, alignment: alignment,
+                                  open: open, pinned: pinned, singleSidebar: singleSidebar))
         .background {
             if !pinned {
-                backdrop(visibleWidth)
+                backdrop()
                     .allowsHitTesting(false)
             }
         }
@@ -298,12 +307,11 @@ struct NativeShellView: View {
                         sidebar(compact: !open && isFloatingRail, hover: open, expandedWidth: expandedWidth)
                             .padding(.top, isFloatingRail && !open ? 10 : (clear && !isClearFloating ? state.toolbarHeight : 0))
                     }
-                } backdrop: { width in
+                } backdrop: {
                     if railUsesOwnBackdrop {
-                        let expansion = min(1, max(0, (width - resting) / max(1, expandedWidth - resting)))
                         ChromeBackdropView(state: state, palette: palette, overlaysPage: true,
                                            tintSize: windowSize, tintTop: headerHeight + (isClearFloating ? 0 : backdropInset),
-                                           tintLeading: pinLeading, railExpansion: expansion)
+                                           tintLeading: pinLeading, railExpansion: open ? 1 : 0)
                             .padding(.top, isClearFloating ? 0 : backdropInset)
                     }
                 }
