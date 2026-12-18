@@ -41,6 +41,8 @@ struct ChromeButton: View {
     var size: CGFloat = 28
     var glyphSize: CGFloat = 14
     var active = false
+    /// Back/forward stay at full contrast when disabled so they match the icons next to them.
+    var dimsWhenDisabled = true
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
@@ -50,7 +52,7 @@ struct ChromeButton: View {
             Image(systemName: icon)
                 .font(.system(size: glyphSize, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle((active || hovered ? Color.primary : Color.secondary).opacity(enabled ? 1 : 0.45))
+                .foregroundStyle((active || hovered ? Color.primary : Color.secondary).opacity(enabled || !dimsWhenDisabled ? 1 : 0.6))
                 .frame(width: size, height: size)
                 .background {
                     LiquidGlassButtonBackground(
@@ -94,7 +96,7 @@ struct ReloadChromeButton: View {
                 .font(.system(size: glyphSize, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
                 .rotationEffect(.degrees(isLoading || reduceMotion ? 0 : spinAngle))
-                .foregroundStyle((hovered ? Color.primary : Color.secondary).opacity(enabled ? 1 : 0.45))
+                .foregroundStyle((hovered ? Color.primary : Color.secondary).opacity(enabled ? 1 : 0.6))
                 .frame(width: size, height: size)
                 .background {
                     LiquidGlassButtonBackground(
@@ -131,7 +133,7 @@ private struct PinTabButton: View {
                 .contentTransition(.symbolEffect(.replace))
                 .rotationEffect(.degrees(reduceMotion ? 0 : tiltDegrees))
                 .offset(y: reduceMotion ? 0 : settleOffset)
-                .foregroundStyle((hovered ? Color.primary : Color.secondary).opacity(enabled ? 1 : 0.45))
+                .foregroundStyle((hovered ? Color.primary : Color.secondary).opacity(enabled ? 1 : 0.6))
                 .frame(width: 20, height: 20)
                 .background {
                     LiquidGlassButtonBackground(
@@ -890,7 +892,7 @@ struct SidebarView<Address: View, Footer: View>: View {
                                             } label: {
                                                 HStack(spacing: 4) {
                                                     Image(systemName: pinnedExpanded ? "chevron.down" : "chevron.right")
-                                                    Text(tr("FIJADAS"))
+                                                    Text(tr("FIJADAS")).foregroundStyle(palette.secondary)
                                                     Spacer()
                                                     Text(projection.pinnedAtRoot.count.formatted(.number.locale(AppLanguage.locale)))
                                                         .monospacedDigit()
@@ -1813,6 +1815,7 @@ struct SidebarView<Address: View, Footer: View>: View {
     private func openTabsHeader(hasOpenTabs: Bool) -> some View {
         HStack {
             Text(tr("ABIERTAS")).font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                .foregroundStyle(palette.secondary)
             Spacer()
             if hasOpenTabs {
                 Button(tr("Limpiar"), action: onClearTabs)

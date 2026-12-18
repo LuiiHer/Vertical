@@ -2030,7 +2030,7 @@ private final class SidebarHeaderRowView: SidebarReusableRowView {
 
         leftLabel.stringValue = tr("FIJADAS")
         leftLabel.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
-        leftLabel.textColor = NSColor(palette.muted)
+        leftLabel.textColor = NSColor(palette.secondary)
         let lf = leftLabel.sizeThatFits(NSSize(width: 140, height: h))
         leftLabel.frame = CGRect(x: 22, y: (h - lf.height) / 2, width: ceil(lf.width), height: ceil(lf.height))
 
@@ -2066,7 +2066,7 @@ private final class SidebarHeaderRowView: SidebarReusableRowView {
         let textY = extraTopPad + 8
         leftLabel.stringValue = tr("ABIERTAS")
         leftLabel.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
-        leftLabel.textColor = NSColor(palette.muted)
+        leftLabel.textColor = NSColor(palette.secondary)
         let lf = leftLabel.sizeThatFits(NSSize(width: 140, height: 16))
         leftLabel.frame = CGRect(x: 8, y: textY, width: ceil(lf.width), height: ceil(lf.height))
 

@@ -565,8 +565,8 @@ struct NativeShellView: View {
                         Color.clear.frame(width: 62, height: 24)
                             .accessibilityHidden(true)
                     }
-                    ChromeButton(label: tr("Atrás"), icon: "arrow.left", action: onGoBack).disabled(!state.canGoBack)
-                    ChromeButton(label: tr("Adelante"), icon: "arrow.right", action: onGoForward).disabled(!state.canGoForward)
+                    ChromeButton(label: tr("Atrás"), icon: "arrow.left", dimsWhenDisabled: false, action: onGoBack).disabled(!state.canGoBack)
+                    ChromeButton(label: tr("Adelante"), icon: "arrow.right", dimsWhenDisabled: false, action: onGoForward).disabled(!state.canGoForward)
                     ReloadChromeButton(isLoading: state.isLoadingCurrentTab, action: onReload)
                     Spacer(minLength: 0)
                     ChromeButton(label: tr("Buscar"), icon: "magnifyingglass", action: onOpenCommandBar)
