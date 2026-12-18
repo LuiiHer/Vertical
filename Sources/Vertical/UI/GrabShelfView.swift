@@ -31,19 +31,36 @@ enum GrabShelfFilter: String, CaseIterable, Identifiable {
     }
 }
 
-extension View {
-    /// Grab surfaces float over arbitrary page content rather than an opaque chrome panel, so the
-    /// translucent `palette.surface` tint alone leaves text unreadable. Back it with the popover
-    /// material plus the palette's own canvas so contrast tracks `palette.text`, not the window appearance.
-    func grabPanelBackground<S: InsettableShape>(_ palette: ChromePalette, in shape: S) -> some View {
-        background {
+/// Grab surfaces float over arbitrary page content rather than an opaque chrome panel, so the
+/// translucent `palette.surface` tint alone leaves text unreadable. Back it with the popover
+/// material plus the palette's own canvas so contrast tracks `palette.text`, not the window appearance.
+private struct GrabPanelBackground<S: InsettableShape>: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let palette: ChromePalette
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.background {
             ZStack {
-                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
-                palette.canvas.opacity(0.9)
+                if reduceTransparency {
+                    // Fully opaque, without relying on the material's own Reduce Transparency fallback.
+                    palette.canvas
+                } else {
+                    VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+                    palette.canvas.opacity(0.9)
+                }
                 palette.surface
             }
             .clipShape(shape)
+            // Decorative only: never take clicks meant for the panel's controls or the page.
+            .allowsHitTesting(false)
         }
+    }
+}
+
+extension View {
+    func grabPanelBackground<S: InsettableShape>(_ palette: ChromePalette, in shape: S) -> some View {
+        modifier(GrabPanelBackground(palette: palette, shape: shape))
     }
 }
 
