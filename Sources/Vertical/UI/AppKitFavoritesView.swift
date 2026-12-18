@@ -567,7 +567,6 @@ final class AppKitFavoritesNSView: NSView {
 
             let normalizedURL = fav.url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let gapItem = (fav.id == snapshot.preview?.id)
-            let isLoaded = snapshot.loadedFavoriteURLs.contains(fav.url) || snapshot.loadedFavoriteURLs.contains(normalizedURL)
             tile.configure(
                 favorite: fav,
                 isCompact: snapshot.compact,

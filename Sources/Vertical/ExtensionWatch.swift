@@ -37,12 +37,12 @@ final class GroupWatch {
     }
 
     private let read: () -> Set<Shape>
-    private let soon: (@escaping () -> Void) -> Void
+    private let soon: (@escaping @MainActor () -> Void) -> Void
     private var ears: [ExtensionEar] = []
     private var last: Set<Shape> = []
     private var settling = false
 
-    init(read: @escaping () -> Set<Shape>, soon: @escaping (@escaping () -> Void) -> Void) {
+    init(read: @escaping () -> Set<Shape>, soon: @escaping (@escaping @MainActor () -> Void) -> Void) {
         self.read = read
         self.soon = soon
     }
@@ -165,7 +165,7 @@ enum ExtensionWatch {
 
     static let groups = GroupWatch(
         read: { groupShapeProvider?() ?? [] },
-        soon: { block in DispatchQueue.main.async(execute: block) }
+        soon: { block in DispatchQueue.main.async { block() } }
     )
 
     static let idle = IdleWatch(
