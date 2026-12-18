@@ -89,7 +89,9 @@ struct AddressView: View {
                 TextField(sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección"), text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: sidebar ? .regular : .medium))
-                    .multilineTextAlignment(focused || sidebar ? .leading : .center)
+                    // Keep alignment fixed: changing an NSTextField's alignment while its field
+                    // editor is active calls abortEditing, which drops focus on the first click.
+                    .multilineTextAlignment(sidebar ? .leading : .center)
                     .focused($focused)
                     .onAppear {
                         text = displayedAddress
@@ -104,6 +106,12 @@ struct AddressView: View {
                             onEditing(true)
                             text = (address == "vertical://newtab" || host.isEmpty) ? "" : address
                             handleBeginEditing(text)
+                            // Replace, not append to, the current address on the first keystroke.
+                            // Default mode only: this runs after mouse tracking, so the click's
+                            // own caret placement cannot undo the selection.
+                            RunLoop.main.perform(inModes: [.default]) {
+                                NSApp.sendAction(#selector(NSResponder.selectAll(_:)), to: nil, from: nil)
+                            }
                         } else {
                             handleEndEditing()
                             text = displayedAddress
@@ -139,7 +147,9 @@ struct AddressView: View {
         .foregroundStyle(palette.text)
         .background(palette.surface, in: .rect(cornerRadius: sidebar ? 12 : 8))
         .overlay(RoundedRectangle(cornerRadius: sidebar ? 12 : 8).strokeBorder((focused || nativeEditing) ? palette.accent : palette.border))
-        .overlay(alignment: .top) {
+        // Background, not overlay: an overlay sits above the text field for hit testing even though
+        // the panel is drawn below it, so drags on the address text moved the window instead.
+        .background(alignment: .top) {
             if isShowingAutocomplete && !suggestions.isEmpty {
                 AddressAutocompletePanelView(
                     suggestions: suggestions,

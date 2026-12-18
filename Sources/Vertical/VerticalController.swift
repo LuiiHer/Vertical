@@ -90,6 +90,7 @@ final class BrowserWindow: NSWindow {
             VerticalController.appendYTCapture("[AP_SEND] t=\(ms) type=\(event.type.rawValue) hit=\(hit) key=\(isKeyWindow)")
         }
         #endif
+        if event.type == .leftMouseDown { endFieldEditingIfClickedOutside(event) }
         if event.type == .leftMouseDown, event.clickCount == 2, !styleMask.contains(.fullScreen),
            isToolbarDragPoint(event.locationInWindow) {
             handleTitlebarDoubleClick()
@@ -102,6 +103,20 @@ final class BrowserWindow: NSWindow {
             break
         }
         super.sendEvent(event)
+    }
+
+    /// Clicking empty chrome (drag strips, sidebar background) does not take first responder,
+    /// so the address field kept its selection and suggestions open. SwiftUI-handled areas, such
+    /// as the suggestion rows, hit the hosting view itself and keep their own behavior.
+    private func endFieldEditingIfClickedOutside(_ event: NSEvent) {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor,
+              let field = editor.delegate as? NSView,
+              let root = contentView,
+              let hit = root.hitTest(event.locationInWindow),
+              !hit.isDescendant(of: field),
+              hit.superview !== root
+        else { return }
+        makeFirstResponder(nil)
     }
 
     func handleTitlebarDoubleClick() {
