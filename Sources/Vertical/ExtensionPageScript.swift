@@ -27,7 +27,7 @@ enum ExtensionPageScript {
         return parts.joined(separator: "/")
     }
 
-    nonisolated static func accessible(_ path: String, to page: URL, manifest: [String: Any]) -> Bool {
+    static func accessible(_ path: String, to page: URL, manifest: [String: Any]) -> Bool {
         let entries = manifest["web_accessible_resources"] as? [Any] ?? []
         for entry in entries {
             if let glob = entry as? String {
@@ -42,7 +42,7 @@ enum ExtensionPageScript {
         return false
     }
 
-    nonisolated static func patterns(_ list: Any?, cover page: URL) -> Bool {
+    static func patterns(_ list: Any?, cover page: URL) -> Bool {
         for string in list as? [String] ?? [] {
             if string == "<all_urls>", ["http", "https"].contains(page.scheme?.lowercased() ?? "") { return true }
             if let pattern = try? WKWebExtension.MatchPattern(string: string), pattern.matches(page) { return true }
@@ -50,7 +50,7 @@ enum ExtensionPageScript {
         return false
     }
 
-    nonisolated static func mayScript(_ page: URL, manifest: [String: Any], hasScripting: Bool) -> Bool {
+    static func mayScript(_ page: URL, manifest: [String: Any], hasScripting: Bool) -> Bool {
         if hasScripting { return true }
         for entry in manifest["content_scripts"] as? [[String: Any]] ?? [] {
             if patterns(entry["matches"], cover: page), !patterns(entry["exclude_matches"], cover: page) { return true }
@@ -147,7 +147,7 @@ enum ExtensionPageScript {
             ) { result in
                 MainActor.assumeIsolated {
                     switch result {
-                    case .success(let val): replyHandler(val ?? ["ok": true], nil)
+                    case .success(let val): replyHandler(val, nil)
                     case .failure(let err): replyHandler(nil, err.localizedDescription)
                     }
                 }

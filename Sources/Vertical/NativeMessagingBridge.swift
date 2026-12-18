@@ -819,7 +819,7 @@ enum ExtensionPackageIntegrityVerifier {
 @MainActor
 final class NativeMessagingBridge {
     static let shared = NativeMessagingBridge()
-    static let defaultSingleMessageTimeout: TimeInterval = 5.0
+    nonisolated static let defaultSingleMessageTimeout: TimeInterval = 5.0
     static let maxSessionsPerContext = 8
     static let maxTotalSessions = 32
 

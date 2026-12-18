@@ -6960,7 +6960,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             let scoped = privateBrowsing || isSpaceIsolated(spaceID)
             if let icons = faviconStore(forSpace: spaceID, web: active?.web) {
                 if let cached = icons.cachedIcon(for: host) {
-                    return scoped ? LocalFaviconHelper.scopedPresentation(cached) : cached
+                    return scoped ? LocalFaviconHelper.scopedPresentation(cached) ?? cached : cached
                 }
                 if let url = URL(string: "https://\(host)/favicon.ico") {
                     icons.fetchFavicon(from: url, forSiteURL: url) { [weak self, weak icons] uri in
@@ -22315,8 +22315,8 @@ extension VerticalController {
                 do {
                     let summary = try await GrabExportService.export(
                         items: items, spaceName: spaceName, store: store, to: destURL
-                    ) { [weak self] proc in
-                        Task { @MainActor in self?.grabExportProcess = proc }
+                    ) { proc in
+                        Task { @MainActor in self.grabExportProcess = proc }
                     }
                     await MainActor.run {
                         self.browserState.isGrabExporting = false
