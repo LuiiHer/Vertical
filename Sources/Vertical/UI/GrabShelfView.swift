@@ -31,6 +31,22 @@ enum GrabShelfFilter: String, CaseIterable, Identifiable {
     }
 }
 
+extension View {
+    /// Grab surfaces float over arbitrary page content rather than an opaque chrome panel, so the
+    /// translucent `palette.surface` tint alone leaves text unreadable. Back it with the popover
+    /// material plus the palette's own canvas so contrast tracks `palette.text`, not the window appearance.
+    func grabPanelBackground<S: InsettableShape>(_ palette: ChromePalette, in shape: S) -> some View {
+        background {
+            ZStack {
+                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+                palette.canvas.opacity(0.9)
+                palette.surface
+            }
+            .clipShape(shape)
+        }
+    }
+}
+
 struct GrabActiveBannerView: View {
     let palette: ChromePalette
     let shelfCount: Int
@@ -54,7 +70,7 @@ struct GrabActiveBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(palette.surface, in: Capsule())
+        .grabPanelBackground(palette, in: Capsule())
         .overlay(Capsule().strokeBorder(palette.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
         .accessibilityElement(children: .contain)
@@ -161,7 +177,7 @@ struct GrabCandidateCardView: View {
         }
         .padding(14)
         .frame(width: 340)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .grabPanelBackground(palette, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
     }
@@ -339,7 +355,7 @@ struct GrabShelfView: View {
         }
         .padding(14)
         .frame(width: 390)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .grabPanelBackground(palette, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
     }
