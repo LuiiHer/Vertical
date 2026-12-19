@@ -85,10 +85,6 @@ class Fixture(BaseHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory(prefix="vertical-security-") as directory:
     fixtures = Path(directory)
-    identity = (SOURCE / "BrowserPrivacy.swift").read_text().split("enum SiteIdentity {", 1)[1]
-    (fixtures / "SiteIdentity.swift").write_text(
-        "import Foundation\n\nenum SiteIdentity {" + identity.split("\nstruct PrivacyQA {", 1)[0]
-    )
     (fixtures / "manifest.json").write_text(json.dumps({
         "manifest_version": 3, "name": "Security transport fixture", "version": "1.0",
         "permissions": ["nativeMessaging"], "host_permissions": ["http://127.0.0.1/*"],
@@ -96,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix="vertical-security-") as directory:
     binary = fixtures / "check"
     subprocess.run(
         ["swiftc", "-swift-version", "5", str(SOURCE / "ExtensionSocket.swift"),
-         str(SOURCE / "LocalFaviconHelper.swift"), str(fixtures / "SiteIdentity.swift"),
+         str(SOURCE / "LocalFaviconHelper.swift"), str(SOURCE / "SiteIdentity.swift"),
          str(ROOT / "Tests/SecurityTransportChecks.swift"), "-o", str(binary)],
         check=True,
     )

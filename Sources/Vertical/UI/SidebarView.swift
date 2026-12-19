@@ -1237,6 +1237,9 @@ struct SidebarView<Address: View, Footer: View>: View {
         if !state.privateBrowsing {
             Button(tr("Nueva carpeta")) { createFolder() }
             Button(tr("Crear nuevo Espacio"), action: onCreateSpace)
+            Divider()
+            Button(tr("Group Tabs by Domain")) { state.onAutoGroupTabs?() }
+            Button(tr("Open Tab Archive")) { state.onOpenTabArchive?() }
         }
     }
 
@@ -1624,6 +1627,7 @@ struct SidebarView<Address: View, Footer: View>: View {
             onPin: { onPinTab(tab.id) },
             onClose: { onCloseTab(tab.id) },
             onDuplicate: { onDuplicate(tab.id) },
+            onRename: { state.onRenameTab?(tab.id) },
             onPreview: onPreview,
             onSaveFavorite: { onSaveFavorite(tab.id) },
             groups: !state.privateBrowsing && tab.url != "vertical://settings" ? state.sidebarGroups : [],
@@ -1858,6 +1862,9 @@ struct SidebarView<Address: View, Footer: View>: View {
             if !state.privateBrowsing {
                 Button(tr("Crear grupo…")) { createFolder(kind: "group") }
                 Button(tr("Crear carpeta…")) { createFolder() }
+                Divider()
+                Button(tr("Group Tabs by Domain")) { state.onAutoGroupTabs?() }
+                Button(tr("Open Tab Archive")) { state.onOpenTabArchive?() }
             }
         }
     }
@@ -1909,6 +1916,9 @@ struct SidebarView<Address: View, Footer: View>: View {
             onNewTab: onNewTab,
             onClearTabs: onClearTabs,
             onDuplicate: onDuplicate,
+            onRenameTab: { state.onRenameTab?($0) },
+            onAutoGroupTabs: { state.onAutoGroupTabs?() },
+            onOpenTabArchive: { state.onOpenTabArchive?() },
             onPreview: onPreview,
             onSaveFavorite: onSaveFavorite,
             onToggleMute: onToggleMute,
@@ -2111,6 +2121,7 @@ private struct TabRowView: View, Equatable {
     let onPin: () -> Void
     let onClose: () -> Void
     let onDuplicate: () -> Void
+    let onRename: () -> Void
     let onPreview: (String, Bool) -> Void
     let onSaveFavorite: () -> Void
     let groups: [SidebarGroup]
@@ -2290,6 +2301,7 @@ private final class RowFrameBox {
         }
         .contextMenu {
             if let url = URL(string: tab.url), ["http", "https"].contains(url.scheme ?? "") {
+                Button(tr("Rename Tab…"), action: onRename)
                 Button(tr("Abrir en Glance")) { onPreview(tab.url, false) }
                 Button(tr("Abrir en Float")) { onPreview(tab.url, true) }
             }
