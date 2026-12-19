@@ -363,18 +363,37 @@ final class SidebarScroller: NSScroller {
 private struct SidebarScrollerAnchor: NSViewRepresentable {
     typealias Rail = (width: CGFloat, edgeInset: CGFloat, right: Bool)
     let hoverRail: Rail?
-    let onViewport: (CGRect) -> Void
+    let onViewport: (CGRect?) -> Void
 
     final class Anchor: NSView {
         var hoverRail: Rail? {
-            didSet { if hoverRail == nil { lastViewport = .zero } }
+            didSet {
+                if hoverRail == nil {
+                    if lastViewport != nil {
+                        lastViewport = nil
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.hoverRail == nil else { return }
+                            self.onViewport?(nil)
+                        }
+                    }
+                }
+            }
         }
-        var onViewport: ((CGRect) -> Void)?
-        private var lastViewport = CGRect.zero
+        var onViewport: ((CGRect?) -> Void)?
+        private var lastViewport: CGRect?
+        private weak var observedClip: NSClipView?
+        private var clipObservers: [NSObjectProtocol] = []
+
+        deinit {
+            removeClipObservers()
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil else { return }
+            guard window != nil else {
+                removeClipObservers()
+                return
+            }
             // Apply after SwiftUI finishes configuring its hosting scroll view.
             DispatchQueue.main.async { [weak self] in self?.configureScroller() }
         }
@@ -384,24 +403,62 @@ private struct SidebarScrollerAnchor: NSViewRepresentable {
             configureScroller()
         }
 
+        private func removeClipObservers() {
+            for token in clipObservers {
+                NotificationCenter.default.removeObserver(token)
+            }
+            clipObservers.removeAll()
+            observedClip = nil
+        }
+
+        private func observeClipIfNeeded(_ clip: NSClipView) {
+            guard observedClip !== clip else { return }
+            removeClipObservers()
+            observedClip = clip
+            clip.postsFrameChangedNotifications = true
+            clip.postsBoundsChangedNotifications = true
+            let handler: (Notification) -> Void = { [weak self] _ in
+                self?.configureScroller()
+            }
+            clipObservers.append(NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: clip, queue: .main, using: handler
+            ))
+            clipObservers.append(NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: clip, queue: .main, using: handler
+            ))
+        }
+
         func configureScroller() {
             guard let scroll = enclosingScrollView else { return }
+            if scroll.scrollerStyle != .overlay {
+                scroll.scrollerStyle = .overlay
+                scroll.tile()
+            }
+            let clip = scroll.contentView
+            observeClipIfNeeded(clip)
+
             if let rail = hoverRail, let content = window?.contentView {
-                let clip = scroll.contentView
                 // The hover host may overshoot the window edge. Fit a
                 // symmetric grid around the rail's center within the clip.
                 let windowBounds = clip.convert(content.bounds, from: content)
-                let center = rail.right ? windowBounds.maxX - rail.edgeInset - rail.width / 2
-                    : windowBounds.minX + rail.edgeInset + rail.width / 2
-                let halfWidth = min(rail.width / 2, center - clip.bounds.minX, clip.bounds.maxX - center)
-                let viewport = CGRect(x: center - halfWidth - clip.bounds.minX, y: 0,
-                                      width: halfWidth * 2, height: 0)
-                if viewport.width > 1, abs(lastViewport.width - viewport.width) > 0.25
-                    || abs(lastViewport.minX - viewport.minX) > 0.25 {
-                    lastViewport = viewport
+                let nextViewport = FavoriteGridMetrics.resolvedHoverViewport(
+                    railWidth: rail.width,
+                    edgeInset: rail.edgeInset,
+                    onRight: rail.right,
+                    windowBoundsInClip: windowBounds,
+                    clipBounds: clip.bounds,
+                    contentWidth: content.bounds.width
+                )
+                let changed: Bool = switch (lastViewport, nextViewport) {
+                case (nil, nil): false
+                case let (a?, b?): abs(a.width - b.width) > 0.25 || abs(a.minX - b.minX) > 0.25
+                default: true
+                }
+                if changed {
+                    lastViewport = nextViewport
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, self.lastViewport == viewport else { return }
-                        self.onViewport?(viewport)
+                        guard let self, self.hoverRail != nil, self.lastViewport == nextViewport else { return }
+                        self.onViewport?(nextViewport)
                     }
                 }
             }
@@ -960,6 +1017,9 @@ struct SidebarView<Address: View, Footer: View>: View {
                                 .frame(width: 0, height: 0)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                        }
+                        .onChange(of: railExpanded) { _, expanded in
+                            if !expanded { hoverViewport = nil }
                         }
                         .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.24), value: state.activeSpaceId)
                     }

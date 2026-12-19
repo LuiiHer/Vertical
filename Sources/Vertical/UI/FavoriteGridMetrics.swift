@@ -15,6 +15,31 @@ struct FavoriteGridMetrics {
         return min(maximumHoverWidth, max(minimumHoverWidth, width))
     }
 
+    /// Computes a constrained viewport rect when a hover-expanded rail clips or overshoots
+    /// the window, returning `nil` while the clip is narrower only due to pre-layout/animation
+    /// or when the full rail fits symmetrically.
+    static func resolvedHoverViewport(
+        railWidth: CGFloat,
+        edgeInset: CGFloat,
+        onRight: Bool,
+        windowBoundsInClip: CGRect,
+        clipBounds: CGRect,
+        contentWidth: CGFloat
+    ) -> CGRect? {
+        let fitsInWindow = contentWidth >= railWidth + edgeInset - 0.5
+        if fitsInWindow && clipBounds.width < railWidth - 0.5 {
+            return nil
+        }
+        let center = onRight ? windowBoundsInClip.maxX - edgeInset - railWidth / 2
+            : windowBoundsInClip.minX + edgeInset + railWidth / 2
+        let halfWidth = min(railWidth / 2, center - clipBounds.minX, clipBounds.maxX - center)
+        guard halfWidth > 0.5 else { return nil }
+        let rawViewport = CGRect(x: center - halfWidth - clipBounds.minX, y: 0,
+                                 width: halfWidth * 2, height: 0)
+        let fullRail = abs(rawViewport.width - railWidth) <= 0.5 && abs(rawViewport.minX) <= 0.5
+        return fullRail ? nil : rawViewport
+    }
+
     let width: CGFloat
     let compact: Bool
     let requestedColumns: Int
