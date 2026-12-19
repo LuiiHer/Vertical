@@ -20,6 +20,11 @@ def main():
         )
 
         suites = [
+            ("SiteTweaksChecks", [SOURCE / "SiteTweaks.swift", TESTS / "SiteTweaksChecks.swift"]),
+            (
+                "TabWorkflowChecks",
+                [SOURCE / "TabWorkflows.swift", SOURCE / "SiteIdentity.swift", TESTS / "TabWorkflowChecks.swift"],
+            ),
             (
                 "MediaPermissionLifecycleChecks",
                 [SOURCE / "MediaPermissionLifecycle.swift", TESTS / "MediaPermissionLifecycleChecks.swift"],

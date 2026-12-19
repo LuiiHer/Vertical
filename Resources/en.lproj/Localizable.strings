@@ -1089,3 +1089,45 @@
 "Instalando actualización %@…" = "Installing update %@…";
 "Comprobación de actualizaciones cancelada." = "Update check canceled.";
 "Actualización %@ descargada y lista para continuar." = "Update %@ downloaded and ready to continue.";
+
+/* Tab workflows */
+"Tab Sweep" = "Tab Sweep";
+"Tab Archive" = "Tab Archive";
+"Open Tab Archive" = "Open Tab Archive";
+"Archive inactive unpinned tabs. Reopen them from the archive." = "Archive inactive unpinned tabs. Reopen them from the archive.";
+"Off" = "Off";
+"12 hours" = "12 hours";
+"24 hours" = "24 hours";
+"7 days" = "7 days";
+"Search archived tabs" = "Search archived tabs";
+"No archived tabs" = "No archived tabs";
+"No matching tabs" = "No matching tabs";
+"Reopen Tab" = "Reopen Tab";
+"Original Space unavailable" = "Original Space unavailable";
+"Remove Archived Tab?" = "Remove Archived Tab?";
+"Space Routing" = "Space Routing";
+"Use example.com for an exact domain or *.example.com for its subdomains." = "Use example.com for an exact domain or *.example.com for its subdomains.";
+"Domain pattern" = "Domain pattern";
+"Add Rule" = "Add Rule";
+"Update Rule" = "Update Rule";
+"Rename Tab…" = "Rename Tab…";
+"Tab Title" = "Tab Title";
+"Leave the title empty to use the page title." = "Leave the title empty to use the page title.";
+"Group Tabs by Domain" = "Group Tabs by Domain";
+
+/* Site tweaks and media controls */
+"Site Tweaks…" = "Site Tweaks…";
+"Hide an Element…" = "Hide an Element…";
+"Larger base text" = "Larger base text";
+"More space between lines" = "More space between lines";
+"Grayscale" = "Grayscale";
+"Show all hidden elements" = "Show all hidden elements";
+"This site has reached its hidden element limit." = "This site has reached its hidden element limit.";
+"Click an element to hide it. Press Esc to cancel." = "Click an element to hide it. Press Esc to cancel.";
+"Focus playing tab" = "Focus playing tab";
+"Focus playing tab: %@" = "Focus playing tab: %@";
+"Resume playback" = "Resume playback";
+"Pause playback" = "Pause playback";
+"Unmute playing tab" = "Unmute playing tab";
+"Mute playing tab" = "Mute playing tab";
+"Now Playing" = "Now Playing";

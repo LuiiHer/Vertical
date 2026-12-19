@@ -27,6 +27,9 @@ struct AppKitSidebarOutlineCallbacks {
     var onNewTab: () -> Void
     var onClearTabs: () -> Void
     var onDuplicate: (String) -> Void
+    var onRenameTab: (String) -> Void
+    var onAutoGroupTabs: () -> Void
+    var onOpenTabArchive: () -> Void
     var onPreview: (String, Bool) -> Void
     var onSaveFavorite: (String) -> Void
     var onToggleMute: (String) -> Void
@@ -3287,6 +3290,9 @@ final class AppKitSidebarTreeNSView: NSView {
                     self?.callbacks.onBeginRenaming(folder)
                 }
             })
+            menu.addItem(.separator())
+            menu.addItem(makeMenuItem(tr("Group Tabs by Domain")) { [weak self] in self?.callbacks.onAutoGroupTabs() })
+            menu.addItem(makeMenuItem(tr("Open Tab Archive")) { [weak self] in self?.callbacks.onOpenTabArchive() })
             return menu
         default:
             return nil
@@ -3297,6 +3303,7 @@ final class AppKitSidebarTreeNSView: NSView {
         let menu = NSMenu()
         let windowID = snapshot.tabDragWindowID
         if let url = URL(string: tab.url), ["http", "https"].contains(url.scheme ?? "") {
+            menu.addItem(makeMenuItem(tr("Rename Tab…")) { [weak self] in self?.callbacks.onRenameTab(tab.id) })
             menu.addItem(makeMenuItem(tr("Abrir en Glance")) { [weak self] in self?.callbacks.onPreview(tab.url, false) })
             menu.addItem(makeMenuItem(tr("Abrir en Float")) { [weak self] in self?.callbacks.onPreview(tab.url, true) })
         }

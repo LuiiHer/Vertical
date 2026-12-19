@@ -1089,3 +1089,45 @@
 "Instalando actualización %@…" = "Instalando actualización %@…";
 "Comprobación de actualizaciones cancelada." = "Comprobación de actualizaciones cancelada.";
 "Actualización %@ descargada y lista para continuar." = "Actualización %@ descargada y lista para continuar.";
+
+/* Tab workflows */
+"Tab Sweep" = "Archivo automático";
+"Tab Archive" = "Archivo de pestañas";
+"Open Tab Archive" = "Abrir archivo de pestañas";
+"Archive inactive unpinned tabs. Reopen them from the archive." = "Archiva las pestañas inactivas sin fijar. Puedes reabrirlas desde el archivo.";
+"Off" = "Desactivado";
+"12 hours" = "12 horas";
+"24 hours" = "24 horas";
+"7 days" = "7 días";
+"Search archived tabs" = "Buscar pestañas archivadas";
+"No archived tabs" = "No hay pestañas archivadas";
+"No matching tabs" = "No hay pestañas que coincidan";
+"Reopen Tab" = "Reabrir pestaña";
+"Original Space unavailable" = "Espacio original no disponible";
+"Remove Archived Tab?" = "¿Eliminar la pestaña archivada?";
+"Space Routing" = "Reglas de Espacio";
+"Use example.com for an exact domain or *.example.com for its subdomains." = "Usa example.com para un dominio exacto o *.example.com para sus subdominios.";
+"Domain pattern" = "Patrón de dominio";
+"Add Rule" = "Añadir regla";
+"Update Rule" = "Actualizar regla";
+"Rename Tab…" = "Renombrar pestaña…";
+"Tab Title" = "Título de la pestaña";
+"Leave the title empty to use the page title." = "Deja el título vacío para usar el de la página.";
+"Group Tabs by Domain" = "Agrupar pestañas por dominio";
+
+/* Site tweaks and media controls */
+"Site Tweaks…" = "Ajustes del sitio…";
+"Hide an Element…" = "Ocultar un elemento…";
+"Larger base text" = "Texto base más grande";
+"More space between lines" = "Más espacio entre líneas";
+"Grayscale" = "Escala de grises";
+"Show all hidden elements" = "Mostrar todos los elementos ocultos";
+"This site has reached its hidden element limit." = "Este sitio alcanzó el límite de elementos ocultos.";
+"Click an element to hide it. Press Esc to cancel." = "Haz clic en un elemento para ocultarlo. Pulsa Esc para cancelar.";
+"Focus playing tab" = "Ir a la pestaña en reproducción";
+"Focus playing tab: %@" = "Ir a la pestaña en reproducción: %@";
+"Resume playback" = "Reanudar reproducción";
+"Pause playback" = "Pausar reproducción";
+"Unmute playing tab" = "Activar sonido de la pestaña en reproducción";
+"Mute playing tab" = "Silenciar la pestaña en reproducción";
+"Now Playing" = "En reproducción";

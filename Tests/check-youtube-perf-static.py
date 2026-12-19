@@ -58,7 +58,7 @@ def main() -> int:
     check("previous.hasAudioPlaying != next.hasAudioPlaying" in nav_pres,
           "updateNavigationPresentation(for:) must propagate audio/mute/discarded changes to favorites")
 
-    probe_hib = extract_block(controller, "self.canHibernate(tab, web: web, now: currentTime)", 500)
+    probe_hib = extract_block(controller, "private func probeHibernation(", 2600)
     manual_hib = extract_block(controller, "private func performManualHibernate(_ tab: Tab, web: WKWebView)", 800)
     finish_hib = extract_block(controller, "private func finishTabHibernation(_ tab: Tab", 800)
     check("self.finishTabHibernation(tab, web: web, state: state, urlString: url.absoluteString)" in probe_hib,

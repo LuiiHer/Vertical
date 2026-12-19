@@ -163,6 +163,7 @@ final class Tab: NSObject {
     var navigationRefreshPending = false
     var audibleDocuments: Set<String> = []
     var playingMediaDocuments: Set<String> = []
+    var mediaSuspendedByStrip = false
     var loaded = false
     var lastActiveAt: Date = Date()
     var lastActiveSeq: UInt64 = 0
@@ -255,6 +256,7 @@ final class Tab: NSObject {
         navigationRefreshPending = false
         audibleDocuments.removeAll()
         playingMediaDocuments.removeAll()
+        mediaSuspendedByStrip = false
         let currentWeb = web
         Task { @MainActor [weak self, weak currentWeb] in
             self?.settlePiPLifecycle(for: currentWeb, active: false)
@@ -689,6 +691,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var hasCompletedStartupStateSync = false
     private var history: [JSON] = []
     private var closedTabs: [JSON] = []
+    private var tabWorkflows = TabWorkflowState()
+    private weak var elementPickerWeb: WKWebView?
+    private var elementPickerToken: UUID?
     private var liveCardSnapshotter: LiveCardSnapshotter?
     private var smartRefreshTimer: Timer?
     private var config: JSON = [:]
@@ -942,6 +947,20 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             previous = nil
             if qa { fputs("[WEBKIT_QA] Session could not be read\n", stderr) }
         }
+        if !privateBrowsing, let existing = workflowWindows.first {
+            tabWorkflows = existing.tabWorkflows
+        } else if !privateBrowsing {
+            let saved = previous?["config"] as? JSON
+            let sweep = (saved?[TabSweep.preference] as? String).flatMap(TabSweep.init(rawValue:)) ?? .off
+            let routes = saved?[SpaceRouting.preference] as? [String: String] ?? [:]
+            let archive = (previous?["tabArchive"] as? [JSON])
+                .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+                .flatMap { try? JSONDecoder().decode([ArchivedTab].self, from: $0) } ?? []
+            var archiveIDs = Set<String>()
+            tabWorkflows = TabWorkflowState(sweep: sweep, routes: routes, archive: archive.filter {
+                externalURL($0.url) != nil && archiveIDs.insert($0.id).inserted
+            })
+        }
         history = previous?["history"] as? [JSON] ?? []
         for var record in previous?["downloads"] as? [JSON] ?? [] {
             guard let id = record["id"] as? String else { continue }
@@ -957,6 +976,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         if let saved = previous?["config"] as? JSON { config.merge(saved) { _, current in current } }
         if !privateBrowsing, let existing = Self.openWindows.first {
+            config[SiteTweaks.preference] = existing.config[SiteTweaks.preference]
             let current = existing.allSitePermissions()
             var stored = allSitePermissions()
             for key in Set(stored.keys).union(current.keys) {
@@ -1248,6 +1268,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .mouseMoved, .mouseEntered, .mouseExited, .leftMouseDragged, .leftMouseUp, .otherMouseUp, .keyDown, .flagsChanged]) { [weak self] event in
             guard let self else { return event }
             self.handlePageInteractionEvent(event)
+            if self.browserState.isTabSwitcherOpen, event.type == .keyDown || event.type == .flagsChanged,
+               let target = event.window, target !== self.window {
+                self.cancelTabSwitcher()
+            }
             if self.qaHoverPoint != nil, event.window === self.window {
                 switch event.type {
                 case .mouseMoved where event.eventNumber == 411:
@@ -1454,6 +1478,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 } else {
                     faviconStore(forSpace: space)?.setCachedIcon(icon, for: url)
                 }
+            }
+            if let seconds = item["sweepLastUsedAt"] as? Double, seconds.isFinite {
+                item["sweepLastUsedAt"] = min(seconds, Date().timeIntervalSince1970)
             }
             let restoredTab = makeTab(item)
             if externalURL(url) != nil {
@@ -1831,6 +1858,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             _ = addTab("https://github.vertical.test:8443/path?q=1#anchor")
         }
         if !privateBrowsing && VerticalController.openWindows.count <= 1 {
+            if CommandLine.arguments.contains("--qa-tab-workflows"), let session, profile.isQA {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    self.runTabWorkflowQA(session: session)
+                }
+            }
             if CommandLine.arguments.contains("--qa-p012") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     self.runQAP012Suite()
@@ -2438,7 +2470,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         return child
     }
 
-    private func makeTab(_ data: JSON) -> Tab { Tab(data, window: self) }
+    private func makeTab(_ data: JSON) -> Tab {
+        let tab = Tab(data, window: self)
+        if tab.data["sweepLastUsedAt"] == nil {
+            tab.data["sweepLastUsedAt"] = Date().timeIntervalSince1970
+        }
+        return tab
+    }
 
     private static let privateWebNotifyUserScript = WKUserScript(source: """
         (() => {
@@ -2825,6 +2863,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         YouTubePlayerFix.install(in: pageConfig.userContentController)
         if !usesSuppliedConfig {
+            if !privateBrowsing {
+                pageConfig.userContentController.addUserScript(SiteTweaksScript.bootstrap)
+            }
             if !privateBrowsing && hibernation != .off && omission != "--qa-causal-omit=hibernation" {
                 pageConfig.userContentController.addUserScript(TabHibernation.monitor)
             }
@@ -2868,31 +2909,36 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         owners.add(page)
         contentControllerOwners[uccKey] = owners
         if !CommandLine.arguments.contains("--disable-native-tab-audio") {
-            page.nativeAudioObservation = VerticalAudioObservation.observe(page) { [weak self, weak page] audible in
+            page.nativeAudioObservation = VerticalAudioObservation.observe(page) { [weak page] audible in
                 DispatchQueue.main.async {
-                    guard let self, let page, page.nativeAudioObservation != nil else { return }
+                    guard let page, let owner = page.navigationDelegate as? VerticalController,
+                          page.nativeAudioObservation != nil else { return }
                     page.nativeAudible = audible
-                    if let tab = self.tabs.first(where: { $0.web === page }) {
-                        self.updateAudioBadge(for: tab)
+                    if let tab = owner.tabs.first(where: { $0.web === page }) {
+                        owner.updateAudioBadge(for: tab)
                     }
-                    if page.superview === self.pageHost, page.alphaValue == 0 { self.layout() }
+                    if page.superview === owner.pageHost, page.alphaValue == 0 { owner.layout() }
                 }
             }
         }
-        if !usesSuppliedConfig && page.nativeAudioObservation == nil && omission != "--qa-causal-omit=audio" {
+        if !usesSuppliedConfig && omission != "--qa-causal-omit=audio" {
             let content = page.configuration.userContentController
-            content.addScriptMessageHandler(WeakScriptMessageHandler(self), contentWorld: TabAudio.world, name: TabAudio.handler)
+            content.add(TabAudio.MessageHandler(), contentWorld: TabAudio.world, name: TabAudio.handler)
             content.addUserScript(TabAudio.monitor)
         }
         page.isPeekEnabled = { [weak self] in self?.isPeekEnabled ?? true }
         page.isFloatEnabled = { [weak self] in self?.isLittleArcEnabled ?? true }
+        page.canEditSiteTweaks = { [weak page] in
+            guard let page, let owner = page.navigationDelegate as? VerticalController else { return false }
+            return owner.editableSiteHost(for: page) != nil
+        }
         page.isDeveloperModeEnabled = { [weak self] in self?.isDeveloperModeEnabled ?? false }
         page.onContextLinkAction = { [weak self, weak page] action, url in
             guard let page else { return }
             self?.handleContextLinkAction(action, url: url, from: page)
         }
-        page.onPageContextAction = { [weak self, weak page] action in
-            self?.handlePageContextAction(action, from: page)
+        page.onPageContextAction = { [weak page] action in
+            (page?.navigationDelegate as? VerticalController)?.handlePageContextAction(action, from: page)
         }
         page.isInspectable = !privateBrowsing && isDeveloperModeEnabled
         WebInspectorAdapter.setDeveloperExtrasEnabled(isDeveloperModeEnabled, on: page)
@@ -3189,6 +3235,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func activate(_ tab: Tab) {
         if active !== tab {
+            if let web = active?.web { cancelElementPicker(on: web) }
             dismissPageFind(restoreFocus: false)
             exitGrabMode()
         }
@@ -3280,19 +3327,21 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private var hibernation: TabHibernation { Self.sharedHibernation ?? .defaultValue }
 
+    private var hasTabSweepEnabled: Bool { !privateBrowsing && tabWorkflows.sweep != .off }
+
     private var hasHibernationCandidates: Bool {
         !privateBrowsing && hibernation != .off && tabs.contains { $0.id != activeID && $0.web != nil }
     }
 
     private func ensureHibernationTimerIfNeeded() {
-        guard discardTimer == nil, hasHibernationCandidates else { return }
+        guard discardTimer == nil, hasHibernationCandidates || hasTabSweepEnabled else { return }
         scheduleHibernation()
     }
 
     private func scheduleHibernation() {
         discardTimer?.invalidate()
         discardTimer = nil
-        guard hasHibernationCandidates else { return }
+        guard hasHibernationCandidates || hasTabSweepEnabled else { return }
         discardTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.checkHibernation()
         }
@@ -3304,19 +3353,19 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let changed = visible.symmetricDifference(visibleTabIDs)
         for tab in tabs where changed.contains(tab.id) {
             tab.idleSince = visible.contains(tab.id) ? nil : now
+            tab.data["sweepLastUsedAt"] = Date().timeIntervalSince1970
             tab.hibernationCheck = nil
         }
         visibleTabIDs = visible
     }
 
-    private func canHibernate(_ tab: Tab, web: WKWebView, now: TimeInterval) -> Bool {
+    private func canHibernate(_ tab: Tab, web: WKWebView) -> Bool {
         !privateBrowsing && tab.web === web &&
         tab.id != activeID && !visibleTabIDs.contains(tab.id) && peek?.web !== web &&
         tab.loaded && !web.isLoading && web.url.flatMap { externalURL($0.absoluteString) } != nil &&
         web.cameraCaptureState == .none && web.microphoneCaptureState == .none &&
         !VerticalPageHasDisplayCapture(web) && (web as? VerticalWebView)?.hasPictureInPicture != true &&
-        (web as? VerticalWebView)?.nativeAudible != true && tab.playingMediaDocuments.isEmpty &&
-        hibernation.isDue(since: tab.idleSince, now: now)
+        (web as? VerticalWebView)?.nativeAudible != true && tab.playingMediaDocuments.isEmpty
     }
 
     private var hasInProgressDownload: Bool {
@@ -3324,19 +3373,28 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func checkHibernation(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard hasHibernationCandidates else {
+        guard hasHibernationCandidates || hasTabSweepEnabled else {
             discardTimer?.invalidate()
             discardTimer = nil
             return
         }
         guard !hasInProgressDownload else { return }
+        let wallTime = Date()
+        var archived = false
         for tab in tabs {
-            guard let web = tab.web, tab.hibernationCheck == nil, canHibernate(tab, web: web, now: now) else { continue }
-            probeHibernation(tab, web: web, now: now)
+            let sweep = canSweep(tab, now: wallTime)
+            guard let web = tab.web else {
+                if sweep { archived = archiveTab(tab) || archived }
+                continue
+            }
+            guard tab.hibernationCheck == nil, canHibernate(tab, web: web),
+                  sweep || hibernation.isDue(since: tab.idleSince, now: now) else { continue }
+            probeHibernation(tab, web: web, now: now, sweep: sweep)
         }
+        if archived { persistTabWorkflows() }
     }
 
-    private func probeHibernation(_ tab: Tab, web: WKWebView, now: TimeInterval) {
+    private func probeHibernation(_ tab: Tab, web: WKWebView, now: TimeInterval, sweep: Bool) {
         let token = UUID()
         let generation = tab.navigationGeneration
         let started = ProcessInfo.processInfo.systemUptime
@@ -3354,11 +3412,17 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 let currentTime = now + (ProcessInfo.processInfo.systemUptime - started)
                 guard (try? result.get() as? Bool) == true, tab.navigationGeneration == generation,
                       !self.hasInProgressDownload, self.tabs.contains(where: { $0 === tab }),
-                      self.canHibernate(tab, web: web, now: currentTime),
+                      self.canHibernate(tab, web: web),
                       let url = web.url, let state = web.interactionState else { return }
+                let shouldSweep = sweep && self.canSweep(tab, now: Date())
+                guard shouldSweep || self.hibernation.isDue(since: tab.idleSince, now: currentTime) else { return }
                 self.finishTabHibernation(tab, web: web, state: state, urlString: url.absoluteString)
-                self.updateNavigationPresentation(for: tab)
-                self.changed()
+                if shouldSweep && self.archiveTab(tab) {
+                    self.persistTabWorkflows()
+                } else {
+                    self.updateNavigationPresentation(for: tab)
+                    self.changed()
+                }
             }
         }
     }
@@ -3668,6 +3732,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             owned.nativeAudioObservation = nil
             owned.onContextLinkAction = nil
             owned.onPageContextAction = nil
+            owned.canEditSiteTweaks = { false }
             let controller = owned.configuration.userContentController
             let uccKey = ObjectIdentifier(controller)
             let shouldRemoveHandlers: Bool
@@ -3713,7 +3778,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var isLittleArcEnabled: Bool { config["littleArcEnabled"] as? Bool ?? true }
 
     private func openExternalLinkFromOS(_ url: URL) {
-        if isLittleArcEnabled {
+        if let target = routedSpace(for: url) {
+            _ = addTab(url.absoluteString, space: target)
+            window?.makeKeyAndOrderFront(nil)
+        } else if isLittleArcEnabled {
             showLittleWindow(url)
         } else {
             let tab = addTab(url.absoluteString)
@@ -3724,11 +3792,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func handleContextLinkAction(_ action: LinkContextAction, url: URL, from web: WKWebView? = nil) {
         let sourceSpace = web == nil ? spaceID : web.flatMap { originatingSpace(for: $0) }
+        let destination = routedSpace(for: url) ?? spaceID
         switch action {
         case .newTab:
-            _ = addTab(url.absoluteString)
+            _ = addTab(url.absoluteString, space: destination)
         case .backgroundTab:
-            var model: JSON = ["id": UUID().uuidString, "spaceId": spaceID, "url": url.absoluteString,
+            var model: JSON = ["id": UUID().uuidString, "spaceId": destination, "url": url.absoluteString,
                                "title": url.host ?? url.absoluteString, "isPinned": false,
                                "createdAt": Date().timeIntervalSince1970 * 1000]
             if let activeID = active?.id { model["originatingTabID"] = activeID }
@@ -3776,7 +3845,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             child.applyAppearance()
             child.refreshContentRules()
         }
-        let tab = child.addTab(url.absoluteString)
+        let tab = child.addTab(url.absoluteString, space: child.routedSpace(for: url))
         child.activate(tab)
         child.window?.makeKeyAndOrderFront(nil)
     }
@@ -4220,6 +4289,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             browserState.onResolveShortcutIcons = { [weak self] in self?.resolveShortcutIcons() }
             browserState.onOpenHistoryWindow = { [weak self] in self?.openHistoryAction() }
             browserState.onOpenResourceLens = { [weak self] in self?.openResourceLensAction() }
+            browserState.onToggleNowPlaying = { [weak self] id in self?.toggleNowPlaying(id) }
+            browserState.onMuteNowPlaying = { [weak self] id in self?.toggleTabMute(id) }
+            browserState.onFocusNowPlaying = { [weak self] id in
+                guard let self, let tab = self.tabs.first(where: { $0.id == id }) else { return }
+                self.activate(tab)
+            }
+            browserState.onRenameTab = { [weak self] id in self?.renameSidebarTab(id) }
+            browserState.onAutoGroupTabs = { [weak self] in self?.autoGroupSidebarTabs() }
+            browserState.onOpenTabArchive = { [weak self] in self?.openTabArchive() }
+            browserState.onRestoreArchivedTab = { [weak self] id in self?.restoreArchivedTab(id) }
+            browserState.onRemoveArchivedTab = { [weak self] id in self?.removeArchivedTab(id) }
+            browserState.onSetSpaceRoute = { [weak self] pattern, space in self?.setSpaceRoute(pattern, space: space) }
             browserState.onChooseDownloadsFolder = { [weak self] in self?.chooseDownloadsFolder() }
             browserState.onExportBookmarksHTML = { [weak self] in self?.exportBookmarksAction() }
             browserState.onInspectTLS = { [weak self] in self?.showTLSInfoAction() }
@@ -4233,6 +4314,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func syncConfigToBrowserState() {
         let bState = browserState
+        let previousSpaces = bState.spaces
         if let rawSpaces = config["spaces"] as? [JSON] {
             let nextSpaces: [SpaceModel] = rawSpaces.compactMap { s in
                 guard let id = s["id"] as? String, let name = s["name"] as? String else { return nil }
@@ -4258,6 +4340,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences["peekEnabled"] = isPeekEnabled ? "true" : "false"
         displayedPreferences["littleArcEnabled"] = isLittleArcEnabled ? "true" : "false"
         if bState.preferences != displayedPreferences { bState.preferences = displayedPreferences }
+        if bState.tabSweep != tabWorkflows.sweep { bState.tabSweep = tabWorkflows.sweep }
+        if bState.tabArchive != tabWorkflows.archive || previousSpaces != bState.spaces {
+            bState.tabArchive = tabWorkflows.archive
+            bState.restorableArchivedTabs = Set(tabWorkflows.archive.filter(canRestoreArchivedTab).map(\.id))
+        }
+        let routes = tabWorkflows.routes.filter { validSpace($0.value) }
+        if bState.spaceRoutes != routes { bState.spaceRoutes = routes }
         let siteBadges = preferences["tabBadgeStyle"] == "site"
         if bState.usesSiteBadgeColor != siteBadges { bState.usesSiteBadgeColor = siteBadges }
         let nextShieldAdBlock = config["shieldEnabled"] as? Bool ?? true
@@ -4380,6 +4469,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func syncBrowserState() {
+        syncNowPlaying()
         #if VERTICAL_ISOLATED_BUILD
         let qaStart = ProcessInfo.processInfo.systemUptime
         Self.qaSyncBrowserStateCount += 1
@@ -4513,7 +4603,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         var model = TabModel(
             id: tab.id,
             url: urlStr,
-            title: internalTabTitle(urlStr) ?? title,
+            title: internalTabTitle(urlStr) ?? (tab.data["customTitle"] as? String) ?? title,
             favicon: localFavicon(validStoredFav, url: urlStr, in: tab.data["spaceId"] as? String, web: tab.web),
             spaceId: tab.data["spaceId"] as? String ?? "space-general",
             isPinned: tab.data["isPinned"] as? Bool ?? false,
@@ -4951,7 +5041,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 syncAuthoritativeURL(webURL, for: tab, scheduleSave: false)
             }
         }
-        let configSnapshot = config
+        var preferencesSnapshot = config
+        preferencesSnapshot[TabSweep.preference] = tabWorkflows.sweep.rawValue
+        preferencesSnapshot[SpaceRouting.preference] = tabWorkflows.routes
+        let configSnapshot = preferencesSnapshot
+        let archiveSnapshot = tabWorkflows.archive
         let hibernationRaw = hibernation.rawValue
         let shortcutOverridesSnapshot = Self.shortcutOverrides ?? [:]
         let tabSnapshots = tabs.filter { $0.localPDF == nil }.map(\.data)
@@ -5005,7 +5099,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             } else {
                 sanitizedHistory = cachedHistorySnapshot
             }
-            let doc: [String: Any] = [
+            var doc: [String: Any] = [
                 "config": preferences,
                 "tabs": tabSnapshots.map(sanitized),
                 "activeID": activeIDSnapshot as Any,
@@ -5014,6 +5108,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 "downloads": downloadsSnapshot
             ]
             do {
+                if !archiveSnapshot.isEmpty {
+                    doc["tabArchive"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(archiveSnapshot))
+                }
                 try session.writeIfChanged(doc)
             } catch {
                 if isQA { fputs("[WEBKIT_QA] Session could not be saved\n", stderr) }
@@ -5615,6 +5712,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func updateAudioBadge(for tab: Tab) {
+        syncNowPlaying()
         let page = tab.web as? VerticalWebView
         let playing = page?.nativeAudioObservation == nil ? !tab.audibleDocuments.isEmpty : page?.nativeAudible == true
         let audible = playing && (tab.data["isMuted"] as? Bool) != true
@@ -6525,6 +6623,19 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 for controller in Self.openWindows where controller !== self { controller.push() }
                 return config
             }
+            if key == TabSweep.preference, let raw = value as? String, let policy = TabSweep(rawValue: raw) {
+                guard !privateBrowsing else { throw BridgeFailure.unauthorized }
+                if tabWorkflows.sweep == .off && policy != .off {
+                    let now = Date().timeIntervalSince1970
+                    for controller in workflowWindows {
+                        for tab in controller.tabs { tab.data["sweepLastUsedAt"] = now }
+                    }
+                }
+                tabWorkflows.sweep = policy
+                for controller in workflowWindows { controller.scheduleHibernation() }
+                persistTabWorkflows()
+                return config
+            }
             if key == TabHibernation.preference, let raw = value as? String,
                let policy = TabHibernation(rawValue: raw) {
                 guard !privateBrowsing else { throw BridgeFailure.unauthorized }
@@ -7062,6 +7173,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             let current = appearanceSchedule
             return AppearanceSchedule(light: key == AppearanceSchedule.lightKey ? minute : current.light,
                                       dark: key == AppearanceSchedule.darkKey ? minute : current.dark) != nil
+        case TabSweep.preference:
+            return (value as? String).flatMap(TabSweep.init(rawValue:)) != nil
         case TabHibernation.preference:
             return (value as? String).flatMap(TabHibernation.init(rawValue:)) != nil
         case AppLanguage.preference: return (value as? String).flatMap(AppLanguage.init(rawValue:)) != nil
@@ -9258,7 +9371,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if !forceNewTab && !wasOpen && active?.data["url"] as? String == newTabURL && split == nil {
                 navigateActiveTab(to: url)
             } else {
-                _ = addTab(url)
+                _ = addTab(url, space: URL(string: url).flatMap { routedSpace(for: $0) })
             }
         case .space(let id):
             selectSpace(id)
@@ -9296,6 +9409,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if let title = last["title"] as? String, !title.isEmpty {
             restored.data["title"] = title
         }
+        restored.data["customTitle"] = last["customTitle"]
         changed()
     }
 
@@ -11418,7 +11532,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             var matches = false
             for _ in 0..<40 {
                 matches = (tab.data["hasAudioPlaying"] as? Bool ?? false) == audible &&
-                    (native ? tab.audibleDocuments.isEmpty : tab.audibleDocuments.count == documents)
+                    (native || tab.audibleDocuments.count == documents)
                 if matches { break }
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -11440,6 +11554,32 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         do {
             _ = try await web.callAsyncJavaScript("await document.querySelector('audio').play()", arguments: [:], in: nil, contentWorld: .page)
             passed = await expect("audible HTML audio", audible: true, documents: 1) && passed
+            let visible = browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == false
+            toggleNowPlaying(tab.id)
+            let suspended = await web.requestMediaPlaybackState() == .suspended
+            let paused = browserState.nowPlaying?.paused == true
+            toggleNowPlaying(tab.id)
+            let resumed = await web.requestMediaPlaybackState() == .playing
+            let stripWorks = visible && suspended && paused && resumed && browserState.nowPlaying?.paused == false
+            print("[QA_P0_AUDIO \(stripWorks ? "PASS" : "FAIL")] Now Playing reflects and controls playback")
+            passed = stripWorks && passed
+            if let host = site.host.flatMap(SiteIdentity.host) {
+                _ = try await web.evaluateJavaScript("document.body.appendChild(document.createElement('p')); true")
+                updateSiteTweaks(["presets": ["grayscale"], "hidden": ["body > p:nth-of-type(1)"]], for: host)
+                let applied = (try? await web.evaluateJavaScript("""
+                    getComputedStyle(document.documentElement).filter === 'grayscale(1)' &&
+                    getComputedStyle(document.querySelector('p')).display === 'none' &&
+                    getComputedStyle(document.getElementById('a').contentDocument.documentElement).filter === 'none'
+                    """)) as? Bool == true
+                updateSiteTweaks([:], for: host)
+                let cleared = (try? await web.evaluateJavaScript("""
+                    getComputedStyle(document.documentElement).filter === 'none' &&
+                    getComputedStyle(document.querySelector('p')).display === 'block' &&
+                    document.adoptedStyleSheets.every(sheet => sheet.cssRules.length === 0)
+                    """)) as? Bool == true
+                print("[QA_P0_AUDIO \(applied && cleared ? "PASS" : "FAIL")] Site tweaks apply only to main document and reset")
+                passed = applied && cleared && passed
+            }
             let favoriteURL = site.absoluteString
             let favorite: JSON = ["id": "fixture-favorite", "url": favoriteURL]
             config["favorites"] = [favorite]
@@ -17836,6 +17976,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func handlePageCommand(_ event: NSEvent) -> Bool {
+        if event.keyCode == 53, let web = elementPickerWeb {
+            cancelElementPicker(on: web)
+            return true
+        }
         if event.keyCode == 53, browserState.isGrabActive {
             exitGrabMode()
             return true
@@ -18127,7 +18271,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
            action.targetFrame != nil,
            !(littleWindows + (peek.map { [$0] } ?? [])).contains(where: { $0.web === webView }) {
             let originatingID = tabs.first(where: { $0.web === webView })?.id
-            let opened = addTab(url.absoluteString)
+            let target = action.request.httpMethod == "GET" ? routedSpace(for: url) : nil
+            let opened = addTab(url.absoluteString, space: target)
             opened.originatingTabID = originatingID
             decisionHandler(.cancel)
             return
@@ -18201,6 +18346,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             if navigationAction.modifierFlags.contains(.shift), isPeekEnabled, let url = parsedURL {
                 showPeek(url, in: originatingSpace)
+                return nil
+            }
+            if navigationAction.navigationType == .linkActivated,
+               navigationAction.request.httpMethod == "GET",
+               let url = parsedURL, let target = routedSpace(for: url), target != originatingSpace {
+                // Route user-activated links with a fresh configuration in the destination partition.
+                _ = addTab(url.absoluteString, space: target)
                 return nil
             }
             let initialURL = raw.isEmpty ? "about:blank" : raw
@@ -18388,6 +18540,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        cancelElementPicker(on: webView)
         #if VERTICAL_ISOLATED_BUILD
         if qaStartupStart != nil, !qaDidReportFirstNavStart, webView === active?.web {
             qaDidReportFirstNavStart = true
@@ -18426,7 +18579,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             tab.originatingTabID = nil
             tab.audibleDocuments.removeAll()
             tab.playingMediaDocuments.removeAll()
+            if tab.mediaSuspendedByStrip {
+                tab.mediaSuspendedByStrip = false
+                webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+            }
             updateAudioBadge(for: tab)
+            applySiteTweaks(to: webView)
         }
         if webView === active?.web {
             autoFillEpoch = UUID()
@@ -18505,6 +18663,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if tab.badgeNavigation === navigation { tab.badgeNavigation = nil }
         #endif
         if let title = webView.title, !title.isEmpty { tab.data["title"] = title }
+        applySiteTweaks(to: webView)
+        syncNowPlaying()
         if tab.data["isMuted"] as? Bool == true {
             applyTabMute(true, to: webView)
         }
@@ -24600,6 +24760,10 @@ extension VerticalController {
             toggleWebInspectorAction()
         case .safariInspectorGuide:
             showSafariInspectorGuideAction()
+        case .siteTweaks:
+            if let webView { editSiteTweaks(on: webView) }
+        case .hidePageElement:
+            if let webView { pickHiddenElement(on: webView) }
         case .openImageNewTab(let url):
             if let safeURL = SecuritySanitizers.validatedHTTPURL(url) {
                 _ = addTab(safeURL.absoluteString)
@@ -25020,4 +25184,380 @@ extension VerticalController {
         content.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
     }
     #endif
+}
+
+extension VerticalController {
+    private var workflowWindows: [VerticalController] {
+        Self.openWindows.filter { $0.profile.root == profile.root }
+    }
+
+    private func routedSpace(for url: URL) -> String? {
+        guard !privateBrowsing else { return nil }
+        return SpaceRouting.destination(for: url, rules: tabWorkflows.routes, validSpace: validSpace)
+    }
+
+    private func setSpaceRoute(_ input: String, space: String?) {
+        guard !privateBrowsing, let pattern = SpaceRouting.pattern(input),
+              space.map(validSpace) ?? true else { return }
+        tabWorkflows.routes[pattern] = space
+        persistTabWorkflows()
+    }
+
+    private func canSweep(_ tab: Tab, now: Date) -> Bool {
+        guard hasTabSweepEnabled, tab.id != activeID, !visibleTabIDs.contains(tab.id),
+              tab.data["isPinned"] as? Bool != true, tab.data["favoriteUrl"] == nil, tab.localPDF == nil,
+              let rawURL = tab.data["url"] as? String, externalURL(rawURL) != nil,
+              let space = tab.data["spaceId"] as? String, validSpace(space),
+              !isSpaceIsolated(space) || extensionScopeID(forSpace: space) != nil,
+              let lastUsed = tab.data["sweepLastUsedAt"] as? Double, lastUsed.isFinite else { return false }
+        guard tabWorkflows.sweep.isDue(lastUsed: Date(timeIntervalSince1970: lastUsed), now: now) else { return false }
+        return !workflowWindows.contains { owner in
+            owner !== self && owner.tabs.contains { $0.id == tab.id }
+        }
+    }
+
+    @discardableResult
+    private func archiveTab(_ tab: Tab) -> Bool {
+        guard tab.web == nil, let index = tabs.firstIndex(where: { $0 === tab }),
+              let rawURL = tab.data["url"] as? String, let space = tab.data["spaceId"] as? String else { return false }
+        let durableURL = SessionStore.durableURL(rawURL)
+        let title = tab.data["title"] as? String ?? ""
+        let entry = ArchivedTab(
+            id: tab.id, url: durableURL, title: title == rawURL ? durableURL : title,
+            customTitle: tab.data["customTitle"] as? String, spaceID: space,
+            groupID: tab.data["groupId"] as? String, storeID: extensionScopeID(forSpace: space),
+            isMuted: tab.data["isMuted"] as? Bool, archivedAt: Date()
+        )
+        tabWorkflows.archive.removeAll { $0.id == entry.id }
+        tabWorkflows.archive.insert(entry, at: 0)
+        tabWorkflows.interactionStates[entry.id] = tab.hibernatedState
+        tabs.remove(at: index)
+        lastContentTabBySpace = lastContentTabBySpace.filter { $0.value != tab.id }
+        NotificationManager.shared.clearWebNotifications(forTabID: tab.id)
+        return true
+    }
+
+    private func canRestoreArchivedTab(_ entry: ArchivedTab) -> Bool {
+        validSpace(entry.spaceID)
+            && (entry.storeID != nil) == isSpaceIsolated(entry.spaceID)
+            && entry.storeID == extensionScopeID(forSpace: entry.spaceID)
+    }
+
+    private func restoreArchivedTab(_ id: String) {
+        guard !privateBrowsing, let entry = tabWorkflows.archive.first(where: { $0.id == id }),
+              canRestoreArchivedTab(entry), externalURL(entry.url) != nil else { return }
+        let state = tabWorkflows.interactionStates.removeValue(forKey: id)
+        tabWorkflows.archive.removeAll { $0.id == id }
+        if let owner = workflowWindows.first(where: { $0.tabs.contains { $0.id == id } }),
+           let existing = owner.tabs.first(where: { $0.id == id }) {
+            owner.activate(existing)
+            owner.window?.makeKeyAndOrderFront(nil)
+        } else {
+            var data: JSON = ["id": id, "url": entry.url, "title": entry.title,
+                              "spaceId": entry.spaceID, "isPinned": false,
+                              "createdAt": Date().timeIntervalSince1970 * 1000]
+            data["customTitle"] = entry.customTitle
+            data["isMuted"] = entry.isMuted
+            if let group = entry.groupID, browserState.allSidebarGroups.contains(where: {
+                $0.id == group && $0.spaceId == entry.spaceID
+            }) {
+                data["groupId"] = group
+            }
+            let tab = makeTab(data)
+            tab.hibernatedState = state
+            tab.isColdRestored = state == nil
+            tabs.append(tab)
+            activate(tab)
+        }
+        browserState.isTabArchiveOpen = false
+        persistTabWorkflows()
+    }
+
+    private func removeArchivedTab(_ id: String) {
+        guard !privateBrowsing else { return }
+        tabWorkflows.archive.removeAll { $0.id == id }
+        tabWorkflows.interactionStates.removeValue(forKey: id)
+        persistTabWorkflows()
+    }
+
+    private func persistTabWorkflows() {
+        layout()
+        for controller in workflowWindows { controller.push() }
+        pendingPersistWork?.cancel()
+        pendingPersistWork = nil
+        persist()
+    }
+
+    private func openTabArchive() {
+        guard !privateBrowsing else { return }
+        browserState.settingsSection = .navigation
+        openSettings()
+        browserState.isTabArchiveOpen = true
+    }
+
+    private func renameSidebarTab(_ id: String) {
+        guard let tab = tabs.first(where: { $0.id == id }), let window,
+              externalURL(tab.data["url"] as? String ?? "") != nil else { return }
+        let alert = NSAlert()
+        alert.messageText = tr("Rename Tab…")
+        alert.informativeText = tr("Leave the title empty to use the page title.")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = tab.data["customTitle"] as? String ?? tabPresentation(tab).title
+        field.setAccessibilityLabel(tr("Tab Title"))
+        alert.accessoryView = field
+        alert.addButton(withTitle: tr("Guardar"))
+        alert.addButton(withTitle: tr("Cancelar"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self, weak tab] response in
+            guard response == .alertFirstButtonReturn, let self, let tab,
+                  self.tabs.contains(where: { $0 === tab }) else { return }
+            let name = String(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            tab.data["customTitle"] = name.isEmpty ? nil : name
+            self.changed()
+        }
+    }
+
+    private func autoGroupSidebarTabs() {
+        guard !privateBrowsing else { return }
+        var groups = config["tabGroups"] as? [JSON] ?? []
+        var existing: [String: String] = [:]
+        for group in groups where group["spaceId"] as? String == spaceID && group["parentId"] == nil {
+            if let domain = group["autoGroupDomain"] as? String, let id = group["id"] as? String {
+                existing[domain] = id
+            }
+        }
+        var candidates: [String: [Tab]] = [:]
+        for tab in tabs where tab.data["spaceId"] as? String == spaceID && tab.data["groupId"] == nil
+            && tab.data["isPinned"] as? Bool != true && tab.data["favoriteUrl"] == nil && tab.localPDF == nil {
+            guard let raw = tab.data["url"] as? String, let host = externalURL(raw)?.host.flatMap(SiteIdentity.host) else { continue }
+            candidates[host, default: []].append(tab)
+        }
+        var moved = false
+        for domain in candidates.keys.sorted() {
+            guard let members = candidates[domain], members.count > 1 || existing[domain] != nil else { continue }
+            let id = existing[domain] ?? UUID().uuidString
+            if existing[domain] == nil {
+                groups.append(["id": id, "spaceId": spaceID, "name": domain, "kind": "group",
+                               "isCollapsed": false, "autoGroupDomain": domain])
+            }
+            for tab in members { tab.data["groupId"] = id }
+            moved = true
+        }
+        guard moved else {
+            NSSound.beep()
+            return
+        }
+        config["tabGroups"] = groups
+        changed()
+    }
+}
+
+#if VERTICAL_ISOLATED_BUILD
+extension VerticalController {
+    @MainActor
+    private func runTabWorkflowQA(session: SessionStore) {
+        var failures = 0
+        func check(_ condition: Bool, _ message: String) {
+            if !condition { failures += 1 }
+            print("TAB_WORKFLOWS \(condition ? "PASS" : "FAIL") \(message)")
+        }
+        let source = spaceID
+        guard let target = browserState.spaces.first(where: { $0.id != source })?.id else {
+            print("TAB_WORKFLOWS FAIL expected two Spaces")
+            NSApp.terminate(nil)
+            return
+        }
+        setSpaceSessionIsolation(target, isolated: true)
+        setSpaceRoute("workflow.vertical.test", space: target)
+        let url = URL(string: "https://workflow.vertical.test/first")!
+        handleContextLinkAction(.backgroundTab, url: url)
+        guard let routed = tabs.last else {
+            print("TAB_WORKFLOWS FAIL expected a routed tab")
+            NSApp.terminate(nil)
+            return
+        }
+        check(routed.data["spaceId"] as? String == target && spaceID == source,
+              "background links route without changing the active Space")
+        activate(routed)
+        check(routed.web?.configuration.websiteDataStore.identifier == spaceSessionStoreID(target),
+              "routed tab uses its destination store")
+        handleContextLinkAction(.backgroundTab, url: URL(string: "https://workflow.vertical.test/second")!)
+        guard let second = tabs.last, second !== routed else {
+            print("TAB_WORKFLOWS FAIL expected a second routed tab")
+            NSApp.terminate(nil)
+            return
+        }
+        autoGroupSidebarTabs()
+        let group = routed.data["groupId"] as? String
+        check(group != nil && group == second.data["groupId"] as? String, "same-domain tabs share a native group")
+        second.data["customTitle"] = "Research draft"
+        check(tabPresentation(second).title == "Research draft", "sidebar uses the custom title")
+        _ = try? dispatch("setConfig", [TabSweep.preference, TabSweep.twelveHours.rawValue])
+        let old = Date().timeIntervalSince1970 - 86_401
+        second.data["sweepLastUsedAt"] = old
+        routed.data["sweepLastUsedAt"] = old
+        let pinned = makeTab(["id": UUID().uuidString, "spaceId": target, "url": url.absoluteString,
+                              "isPinned": true, "sweepLastUsedAt": old])
+        tabs.append(pinned)
+        let previousHistoryCount = history.count
+        checkHibernation()
+        check(tabs.contains { $0 === routed } && tabs.contains { $0 === pinned }, "active and pinned tabs stay open")
+        check(!tabs.contains { $0 === second } && browserState.tabArchive.contains { $0.id == second.id },
+              "inactive tab leaves the sidebar and appears in the archive")
+        check(history.count == previousHistoryCount, "archiving preserves browsing history")
+        persistQueue.sync {}
+        let saved = try? session.read()
+        let archived = saved?["tabArchive"] as? [JSON] ?? []
+        check(archived.contains { $0["id"] as? String == second.id && $0["customTitle"] as? String == "Research draft" },
+              "archive and custom title are durable")
+        setSpaceSessionIsolation(target, isolated: false)
+        check(!browserState.restorableArchivedTabs.contains(second.id), "changed Space partition blocks archive restore")
+        setSpaceSessionIsolation(target, isolated: true)
+        restoreArchivedTab(second.id)
+        check(activeID == second.id && active?.data["groupId"] as? String == group
+                && active.map(tabPresentation)?.title == "Research draft",
+              "reopening restores the Space, group, and custom title")
+        check(!browserState.tabArchive.contains { $0.id == second.id }, "reopened tab leaves the archive")
+        print("TAB_WORKFLOWS SUMMARY failed=\(failures)")
+        NSApp.terminate(nil)
+    }
+}
+#endif
+
+extension VerticalController {
+    private var siteTweakRules: [String: [String: [String]]] {
+        config[SiteTweaks.preference] as? [String: [String: [String]]] ?? [:]
+    }
+
+    private func editableSiteHost(for web: WKWebView) -> String? {
+        guard !privateBrowsing, active?.web === web, active?.localPDF == nil,
+              let url = web.url, externalURL(url.absoluteString) != nil else { return nil }
+        return url.host.flatMap(SiteIdentity.host)
+    }
+
+    private func applySiteTweaks(to web: WKWebView, clearing: Bool = false) {
+        guard !privateBrowsing, let url = web.url, externalURL(url.absoluteString) != nil,
+              let host = url.host.flatMap(SiteIdentity.host) else { return }
+        let settings = siteTweakRules[host]
+        let page = web as? VerticalWebView
+        // History restores can revive a document whose rules were cleared on another page.
+        guard settings != nil || clearing || page?.hasAppliedSiteTweaks == true else { return }
+        if settings != nil { page?.hasAppliedSiteTweaks = true }
+        let css = SiteTweaks.stylesheet(presets: settings?["presets"] ?? [], selectors: settings?["hidden"] ?? [])
+        web.callAsyncJavaScript("globalThis.verticalSiteTweaks?.apply(host, css)",
+                                arguments: ["host": host, "css": css], in: nil, in: SiteTweaksScript.world,
+                                completionHandler: nil)
+    }
+
+    private func updateSiteTweaks(_ settings: [String: [String]], for host: String) {
+        var rules = siteTweakRules
+        rules[host] = settings.values.contains(where: { !$0.isEmpty }) ? settings : nil
+        for owner in workflowWindows {
+            owner.config[SiteTweaks.preference] = rules
+            for tab in owner.tabs {
+                guard let web = tab.web, web.url?.host.flatMap(SiteIdentity.host) == host else { continue }
+                owner.applySiteTweaks(to: web, clearing: true)
+            }
+        }
+        schedulePersist()
+    }
+
+    private func editSiteTweaks(on web: WKWebView) {
+        guard let host = editableSiteHost(for: web), let window else { return }
+        let rules = siteTweakRules[host] ?? [:]
+        let presets = Set(rules["presets"] ?? [])
+        let alert = NSAlert()
+        alert.messageText = tr("Site Tweaks…")
+        alert.informativeText = host
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        let toggles = SiteTweaks.Preset.allCases.map { preset in
+            let title: String
+            switch preset {
+            case .largerText: title = tr("Larger base text")
+            case .widerLineSpacing: title = tr("More space between lines")
+            case .grayscale: title = tr("Grayscale")
+            }
+            let toggle = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+            toggle.state = presets.contains(preset.rawValue) ? .on : .off
+            stack.addArrangedSubview(toggle)
+            return (preset, toggle)
+        }
+        let reset = NSButton(checkboxWithTitle: tr("Show all hidden elements"), target: nil, action: nil)
+        if !(rules["hidden"] ?? []).isEmpty { stack.addArrangedSubview(reset) }
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+        alert.accessoryView = stack
+        alert.addButton(withTitle: tr("Guardar"))
+        alert.addButton(withTitle: tr("Cancelar"))
+        alert.beginSheetModal(for: window) { [weak self, weak web] response in
+            guard response == .alertFirstButtonReturn, let self, let web,
+                  self.editableSiteHost(for: web) == host else { return }
+            var next = self.siteTweakRules[host] ?? [:]
+            next["presets"] = toggles.filter { $0.1.state == .on }.map { $0.0.rawValue }
+            if reset.state == .on { next["hidden"] = nil }
+            self.updateSiteTweaks(next, for: host)
+        }
+    }
+
+    private func pickHiddenElement(on web: WKWebView) {
+        guard let host = editableSiteHost(for: web), let tab = active else { return }
+        guard (siteTweakRules[host]?["hidden"]?.count ?? 0) < SiteTweaks.maxHidden else {
+            showToast(tr("This site has reached its hidden element limit."), icon: "eye.slash")
+            return
+        }
+        let generation = tab.navigationGeneration
+        let token = UUID()
+        elementPickerWeb = web
+        elementPickerToken = token
+        showToast(tr("Click an element to hide it. Press Esc to cancel."), icon: "eye.slash")
+        window.makeFirstResponder(web)
+        web.callAsyncJavaScript("return await globalThis.verticalSiteTweaks?.pick(host)",
+                                arguments: ["host": host], in: nil, in: SiteTweaksScript.world) { [weak self, weak web, weak tab] result in
+            guard let self, self.elementPickerToken == token else { return }
+            self.elementPickerToken = nil
+            self.elementPickerWeb = nil
+            guard let web, let tab, self.active === tab,
+                  tab.navigationGeneration == generation, self.editableSiteHost(for: web) == host,
+                  let selector = try? result.get() as? String, SiteTweaks.selectorIsValid(selector) else { return }
+            var rules = self.siteTweakRules[host] ?? [:]
+            var hidden = rules["hidden"] ?? []
+            guard hidden.count < SiteTweaks.maxHidden, !hidden.contains(selector) else { return }
+            hidden.append(selector)
+            rules["hidden"] = hidden
+            self.updateSiteTweaks(rules, for: host)
+        }
+    }
+
+    private func cancelElementPicker(on web: WKWebView) {
+        guard elementPickerWeb === web else { return }
+        elementPickerToken = nil
+        elementPickerWeb = nil
+        web.evaluateJavaScript("globalThis.verticalSiteTweaks?.cancel()", in: nil,
+                               in: SiteTweaksScript.world, completionHandler: nil)
+    }
+
+    private func syncNowPlaying() {
+        let candidates = tabs.filter {
+            guard let web = $0.web as? VerticalWebView else { return false }
+            return $0.mediaSuspendedByStrip || !$0.playingMediaDocuments.isEmpty || web.nativeAudible
+        }
+        let selected = candidates.first(where: { $0.id == activeID })
+            ?? candidates.max(by: { $0.lastActiveSeq < $1.lastActiveSeq })
+        let next = selected.map { tab in
+            NowPlayingItem(id: tab.id, title: (tab.data["customTitle"] as? String)
+                           ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
+                           paused: tab.mediaSuspendedByStrip, muted: tab.data["isMuted"] as? Bool == true)
+        }
+        if browserState.nowPlaying != next { browserState.nowPlaying = next }
+    }
+
+    private func toggleNowPlaying(_ id: String) {
+        guard browserState.nowPlaying?.id == id, let tab = tabs.first(where: { $0.id == id }),
+              let web = tab.web else { return }
+        tab.mediaSuspendedByStrip.toggle()
+        web.setAllMediaPlaybackSuspended(tab.mediaSuspendedByStrip, completionHandler: nil)
+        syncNowPlaying()
+    }
 }

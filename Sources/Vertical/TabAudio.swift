@@ -4,6 +4,14 @@ enum TabAudio {
     static let world = WKContentWorld.world(name: "vertical.tab-audio")
     static let handler = "verticalAudioState"
 
+    // The content controller can outlive the tab's original window.
+    final class MessageHandler: NSObject, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            let owner = message.webView?.navigationDelegate as? VerticalController
+            owner?.userContentController(controller, didReceive: message)
+        }
+    }
+
     // HTML media activity is a heuristic. Public WebKit APIs do not expose
     // audible output from a page or from arbitrary Web Audio graphs.
     static let monitor = WKUserScript(source: """
@@ -16,15 +24,18 @@ enum TabAudio {
 
             function report() {
                 const active = playing.size > 0;
-                const audible = active && [...playing].some(media => !media.muted && media.volume > 0);
+                const audible = active && [...playing].some(media => hasAudioTrack(media) && !media.muted && media.volume > 0);
                 if (active === lastPlaying && audible === lastAudible) return;
                 lastPlaying = active;
                 lastAudible = audible;
                 window.webkit.messageHandlers.verticalAudioState.postMessage({ documentID, audible, playing: active });
             }
 
-            function isPlayingAudioTrack(media) {
-                if (!media.isConnected || media.paused || media.ended || media.readyState < 2) return false;
+            function isPlaying(media) {
+                return media.isConnected && !media.paused && !media.ended && media.readyState >= 2;
+            }
+
+            function hasAudioTrack(media) {
                 return media.localName === 'audio' || media.audioTracks?.length > 0 ||
                     media.webkitAudioDecodedByteCount > 0;
             }
@@ -32,10 +43,10 @@ enum TabAudio {
             function update(event) {
                 const media = event.target;
                 if (!(media instanceof HTMLMediaElement)) return;
-                if (event.type === 'waiting' || !isPlayingAudioTrack(media)) playing.delete(media);
+                if (event.type === 'waiting' || !isPlaying(media)) playing.delete(media);
                 else playing.add(media);
                 for (const candidate of playing) {
-                    if (!isPlayingAudioTrack(candidate)) playing.delete(candidate);
+                    if (!isPlaying(candidate)) playing.delete(candidate);
                 }
                 report();
             }
@@ -50,7 +61,7 @@ enum TabAudio {
             });
             addEventListener('pageshow', () => {
                 for (const media of document.querySelectorAll('video, audio')) {
-                    if (isPlayingAudioTrack(media)) playing.add(media);
+                    if (isPlaying(media)) playing.add(media);
                 }
                 report();
             });

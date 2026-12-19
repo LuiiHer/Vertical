@@ -412,6 +412,21 @@ public final class BrowserState {
     static func toolbarHeight(for density: String?) -> CGFloat { density == "compact" ? 29 : 40 }
 
     var preferences: [String: String] = [:]
+    var tabSweep: TabSweep = .off
+    var tabArchive: [ArchivedTab] = []
+    var restorableArchivedTabs: Set<String> = []
+    var isTabArchiveOpen = false
+    var spaceRoutes: [String: String] = [:]
+    var nowPlaying: NowPlayingItem?
+    var onToggleNowPlaying: ((String) -> Void)?
+    var onMuteNowPlaying: ((String) -> Void)?
+    var onFocusNowPlaying: ((String) -> Void)?
+    var onRenameTab: ((String) -> Void)?
+    var onAutoGroupTabs: (() -> Void)?
+    var onOpenTabArchive: (() -> Void)?
+    var onRestoreArchivedTab: ((String) -> Void)?
+    var onRemoveArchivedTab: ((String) -> Void)?
+    var onSetSpaceRoute: ((String, String?) -> Void)?
     var quickAccess: [TabModel] = []
     var onResolveShortcutIcons: (() -> Void)?
     var favorites: [TabModel] = []
