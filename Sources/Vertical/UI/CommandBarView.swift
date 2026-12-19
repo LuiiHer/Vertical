@@ -331,10 +331,23 @@ struct CommandBarView: View {
     }
 
     private func searchField(visibleResults: [CommandItem], showsResults: Bool) -> some View {
-        TextField(inNewTab ? tr("Buscar en la web o escribir una URL…")
-                  : tr("Buscar pestañas, historial, acciones o escribir una URL..."), text: $query)
+        let placeholder = inNewTab ? tr("Buscar en la web o escribir una URL…")
+            : tr("Buscar pestañas, historial, acciones o escribir una URL...")
+        return TextField("", text: $query)
             .font(.system(size: inNewTab ? 18 : 14))
             .textFieldStyle(.plain)
+            // macOS ignores a SwiftUI prompt's color, so draw the placeholder in the secondary color.
+            .background(alignment: .leading) {
+                if query.isEmpty {
+                    Text(placeholder)
+                        .font(.system(size: inNewTab ? 18 : 14))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel(placeholder)
             .focused($isFieldFocused)
             .onExitCommand { dismissSearch() }
             .onKeyPress(.return, phases: .down) { press in
@@ -499,7 +512,7 @@ struct CommandBarView: View {
 
                 Text(item.category)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(isSelected ? .white.opacity(0.85) : .secondary.opacity(0.75))
+                    .foregroundColor(isSelected ? .white.opacity(0.85) : .secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.04))

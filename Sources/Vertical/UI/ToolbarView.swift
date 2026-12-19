@@ -52,6 +52,10 @@ struct AddressView: View {
         )
     }
 
+    private var addressPlaceholder: String {
+        sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección")
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             if sidebar {
@@ -68,6 +72,7 @@ struct AddressView: View {
                     address: address == "vertical://newtab" ? "" : address,
                     origin: displayedAddress,
                     color: NSColor(palette.text),
+                    placeholderColor: NSColor(palette.secondary),
                     sidebar: sidebar,
                     focusRequestID: focusRequestID,
                     shouldFocus: shouldFocus,
@@ -86,10 +91,22 @@ struct AddressView: View {
                 )
                 .frame(height: 20)
             } else {
-                TextField(sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección"), text: $text)
+                TextField("", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: sidebar ? .regular : .medium))
                     .multilineTextAlignment(focused || sidebar ? .leading : .center)
+                    // macOS ignores a SwiftUI prompt's color, so draw the placeholder in the palette color.
+                    .background(alignment: focused || sidebar ? .leading : .center) {
+                        if text.isEmpty {
+                            Text(addressPlaceholder)
+                                .font(.system(size: 12, weight: sidebar ? .regular : .medium))
+                                .foregroundStyle(palette.secondary)
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel(addressPlaceholder)
                     .focused($focused)
                     .onAppear {
                         text = displayedAddress
@@ -268,6 +285,7 @@ private struct OriginAddressField: NSViewRepresentable {
     let address: String
     let origin: String
     let color: NSColor
+    let placeholderColor: NSColor
     let sidebar: Bool
     let focusRequestID: UUID
     let shouldFocus: Bool
@@ -303,7 +321,16 @@ private struct OriginAddressField: NSViewRepresentable {
         if field.currentEditor() == nil {
             field.textColor = color
             field.font = .systemFont(ofSize: 12, weight: sidebar ? .regular : .medium)
-            field.placeholderString = sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección")
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            field.placeholderAttributedString = NSAttributedString(
+                string: sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección"),
+                attributes: [
+                    .foregroundColor: placeholderColor,
+                    .font: NSFont.systemFont(ofSize: 12, weight: sidebar ? .regular : .medium),
+                    .paragraphStyle: paragraph
+                ]
+            )
             field.alignment = .center
             if field.stringValue != origin { field.stringValue = origin }
         }
@@ -435,8 +462,8 @@ struct ToolbarView: View {
                 HStack(spacing: 2) {
                     ChromeButton(label: tr("Mostrar u ocultar barra lateral"), icon: "sidebar.left", size: primaryControlSize, glyphSize: 16, action: onToggleSidebar)
                         .padding(.trailing, 4)
-                    ChromeButton(label: tr("Atrás"), icon: "arrow.left", size: controlSize, action: onGoBack).disabled(!state.canGoBack)
-                    ChromeButton(label: tr("Adelante"), icon: "arrow.right", size: controlSize, action: onGoForward).disabled(!state.canGoForward)
+                    ChromeButton(label: tr("Atrás"), icon: "arrow.left", size: controlSize, dimsWhenDisabled: false, action: onGoBack).disabled(!state.canGoBack)
+                    ChromeButton(label: tr("Adelante"), icon: "arrow.right", size: controlSize, dimsWhenDisabled: false, action: onGoForward).disabled(!state.canGoForward)
                     ReloadChromeButton(isLoading: state.isLoadingCurrentTab, size: controlSize, action: onReload)
                     ChromeButton(label: tr("Abrir barra de comandos (%@)", BrowserShortcut.commandBar.binding(in: state.shortcutOverrides).uppercased()), icon: "magnifyingglass", size: primaryControlSize, glyphSize: 16, action: onOpenCommandBar)
                 }
