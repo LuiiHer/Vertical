@@ -87,6 +87,9 @@ struct SettingsView: View {
         .controlSize(.regular)
         .font(.system(size: 13))
         .toggleStyle(.switch)
+        .sheet(isPresented: $state.isTabArchiveOpen) {
+            TabArchiveView(state: state)
+        }
     }
 
     private func choice(_ label: String, _ key: String, fallback: String, values: [(String, String)]) -> some View {
@@ -302,6 +305,25 @@ struct SettingsView: View {
                     Text(tr("Las pestañas aptas pueden hibernar cuando dejan de estar a la vista. Se reactivan al seleccionarlas."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
+            }
+            if !state.privateBrowsing {
+                cardContainer {
+                    VStack(alignment: .leading, spacing: 6) {
+                        settingsRow(tr("Tab Sweep")) {
+                            SettingsMenu(
+                                label: tr("Tab Sweep"),
+                                selection: Binding(get: { state.tabSweep }, set: {
+                                    onSetPreference(TabSweep.preference, $0.rawValue)
+                                }),
+                                options: TabSweep.allCases.map { ($0, $0.label) }
+                            )
+                            Button(tr("Open Tab Archive")) { state.isTabArchiveOpen = true }
+                        }
+                        Text(tr("Archive inactive unpinned tabs. Reopen them from the archive."))
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                }
+                cardContainer { SpaceRoutingSettings(state: state) }
             }
             cardContainer {
                 VStack(alignment: .leading, spacing: 6) {
