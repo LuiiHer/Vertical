@@ -23,6 +23,8 @@ enum PageContextAction {
     case viewSource
     case openInspector
     case safariInspectorGuide
+    case siteTweaks
+    case hidePageElement
     case openImageNewTab(URL)
     case openImageBackground(URL)
     case openImageNewWindow(URL)
@@ -59,6 +61,8 @@ final class VerticalWebView: WKWebView {
     var contextSnapshot: WebContextSnapshot?
     var isPeekEnabled: () -> Bool = { true }
     var isFloatEnabled: () -> Bool = { true }
+    var hasAppliedSiteTweaks = false
+    var canEditSiteTweaks: () -> Bool = { false }
     var isDeveloperModeEnabled: () -> Bool = { false }
     var onContextLinkAction: ((LinkContextAction, URL) -> Void)?
     var onPageContextAction: ((PageContextAction) -> Void)?
@@ -178,6 +182,14 @@ final class VerticalWebView: WKWebView {
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.isEnabled = enabled
             return item
+        }
+
+        defer {
+            if canEditSiteTweaks() {
+                menu.addItem(.separator())
+                menu.addItem(makePageItem(tr("Site Tweaks…"), action: .siteTweaks, id: "VerticalSiteTweaks"))
+                menu.addItem(makePageItem(tr("Hide an Element…"), action: .hidePageElement, id: "VerticalHideElement"))
+            }
         }
 
         // Image context (e.g., <img>, Figma previews, etc.) - preserve native Copy Image / Copy Subject / Look Up
