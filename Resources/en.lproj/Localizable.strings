@@ -1114,3 +1114,20 @@
 "Tab Title" = "Tab Title";
 "Leave the title empty to use the page title." = "Leave the title empty to use the page title.";
 "Group Tabs by Domain" = "Group Tabs by Domain";
+
+/* Site tweaks and media controls */
+"Site Tweaks…" = "Site Tweaks…";
+"Hide an Element…" = "Hide an Element…";
+"Larger base text" = "Larger base text";
+"More space between lines" = "More space between lines";
+"Grayscale" = "Grayscale";
+"Show all hidden elements" = "Show all hidden elements";
+"This site has reached its hidden element limit." = "This site has reached its hidden element limit.";
+"Click an element to hide it. Press Esc to cancel." = "Click an element to hide it. Press Esc to cancel.";
+"Focus playing tab" = "Focus playing tab";
+"Focus playing tab: %@" = "Focus playing tab: %@";
+"Resume playback" = "Resume playback";
+"Pause playback" = "Pause playback";
+"Unmute playing tab" = "Unmute playing tab";
+"Mute playing tab" = "Mute playing tab";
+"Now Playing" = "Now Playing";

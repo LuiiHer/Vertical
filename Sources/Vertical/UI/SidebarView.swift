@@ -997,6 +997,8 @@ struct SidebarView<Address: View, Footer: View>: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: activeDropZone)
 
+                NowPlayingStrip(state: state, compact: isCompact)
+
                 if !isCompact || state.chromeLayout.usesFaviconRail { footer() }
 
                 if SidebarRendererConfig.appkitSpaces {

@@ -417,6 +417,10 @@ public final class BrowserState {
     var restorableArchivedTabs: Set<String> = []
     var isTabArchiveOpen = false
     var spaceRoutes: [String: String] = [:]
+    var nowPlaying: NowPlayingItem?
+    var onToggleNowPlaying: ((String) -> Void)?
+    var onMuteNowPlaying: ((String) -> Void)?
+    var onFocusNowPlaying: ((String) -> Void)?
     var onRenameTab: ((String) -> Void)?
     var onAutoGroupTabs: (() -> Void)?
     var onOpenTabArchive: (() -> Void)?

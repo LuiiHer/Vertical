@@ -1114,3 +1114,20 @@
 "Tab Title" = "Título de la pestaña";
 "Leave the title empty to use the page title." = "Deja el título vacío para usar el de la página.";
 "Group Tabs by Domain" = "Agrupar pestañas por dominio";
+
+/* Site tweaks and media controls */
+"Site Tweaks…" = "Ajustes del sitio…";
+"Hide an Element…" = "Ocultar un elemento…";
+"Larger base text" = "Texto base más grande";
+"More space between lines" = "Más espacio entre líneas";
+"Grayscale" = "Escala de grises";
+"Show all hidden elements" = "Mostrar todos los elementos ocultos";
+"This site has reached its hidden element limit." = "Este sitio alcanzó el límite de elementos ocultos.";
+"Click an element to hide it. Press Esc to cancel." = "Haz clic en un elemento para ocultarlo. Pulsa Esc para cancelar.";
+"Focus playing tab" = "Ir a la pestaña en reproducción";
+"Focus playing tab: %@" = "Ir a la pestaña en reproducción: %@";
+"Resume playback" = "Reanudar reproducción";
+"Pause playback" = "Pausar reproducción";
+"Unmute playing tab" = "Activar sonido de la pestaña en reproducción";
+"Mute playing tab" = "Silenciar la pestaña en reproducción";
+"Now Playing" = "En reproducción";
