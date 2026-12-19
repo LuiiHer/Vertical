@@ -8153,7 +8153,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 let rail = CGRect(x: onRight ? root.bounds.maxX - width : root.bounds.minX,
                                   y: root.bounds.minY, width: width, height: root.bounds.height)
                 let margins = favoritesView?.qaGridMargins(in: root, rail: rail)
-                let centered = margins.map { $0.left >= 7 && abs($0.left - $0.right) <= 1.5 } == true
+                let centered = margins.map { $0.left >= 7 && $0.left <= 9.5 && abs($0.left - $0.right) <= 1.5 } == true
                 let expandedIndicator = favoritesView?.enclosingScrollView?.hasVerticalScroller == true
                 qaExitRail()
                 try? await Task.sleep(for: .milliseconds(400))

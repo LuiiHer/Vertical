@@ -42,6 +42,74 @@ enum SidebarProjectionChecks {
             }
         }
         print("Sidebar projection: \(checks) equivalent cases")
+        verifyFavoriteGridMetrics()
+    }
+
+    static func verifyFavoriteGridMetrics() {
+        // 4-column hover layout (e.g. 2x4 favorites): exact 54px tiles and 8px horizontal margins.
+        let hover4 = FavoriteGridMetrics.hoverWidth(for: 4)
+        precondition(hover4 == 256)
+        let grid4 = FavoriteGridMetrics(width: hover4, compact: false, requestedColumns: 4, hoverLayout: true)
+        precondition(grid4.columns == 4)
+        precondition(grid4.tileWidth == 54)
+        precondition(grid4.gridWidth == 240)
+        precondition((hover4 - grid4.gridWidth) / 2 == FavoriteGridMetrics.inset)
+
+        // Pre-layout compact clip (84px) and mid-animation clip (180px) must NOT shrink hoverViewport.
+        let preLayout = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 8, onRight: false,
+            windowBoundsInClip: CGRect(x: -8, y: 0, width: 1280, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 84, height: 700),
+            contentWidth: 1280
+        )
+        precondition(preLayout == nil)
+
+        let midAnimation = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 0, onRight: false,
+            windowBoundsInClip: CGRect(x: 0, y: 0, width: 1280, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 180, height: 700),
+            contentWidth: 1280
+        )
+        precondition(midAnimation == nil)
+
+        // Full expanded clip (left and right rails, with and without floating inset) uses full rail width.
+        let fullLeft = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 8, onRight: false,
+            windowBoundsInClip: CGRect(x: -8, y: 0, width: 1280, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 256, height: 700),
+            contentWidth: 1280
+        )
+        precondition(fullLeft == nil)
+
+        let fullRight = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 8, onRight: true,
+            windowBoundsInClip: CGRect(x: -1016, y: 0, width: 1280, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 256, height: 700),
+            contentWidth: 1280
+        )
+        precondition(fullRight == nil)
+
+        // Genuinely narrow window clips symmetrically with positive width.
+        let narrow = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 0, onRight: false,
+            windowBoundsInClip: CGRect(x: 0, y: 0, width: 200, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 200, height: 700),
+            contentWidth: 200
+        )
+        precondition(narrow == CGRect(x: 56, y: 0, width: 144, height: 0))
+        // Negative halfWidth in genuinely narrow clip is rejected cleanly (never produces a 1-column negative CGRect).
+        let negativeHalf = FavoriteGridMetrics.resolvedHoverViewport(
+            railWidth: 256, edgeInset: 0, onRight: false,
+            windowBoundsInClip: CGRect(x: 0, y: 0, width: 100, height: 840),
+            clipBounds: CGRect(x: 0, y: 0, width: 84, height: 700),
+            contentWidth: 100
+        )
+        precondition(negativeHalf == nil)
+
+        // Expanded pinned mode (260px) also preserves 4 columns at 54px tile width.
+        let expanded4 = FavoriteGridMetrics(width: FavoriteGridMetrics.maximumHoverWidth, compact: false, requestedColumns: 4, hoverLayout: false)
+        precondition(expanded4.columns == 4 && expanded4.tileWidth == 54 && expanded4.gridWidth == 240)
+        print("Favorite grid metrics: expansion viewport checks passed")
     }
 
     static func group(_ id: String, _ parent: String? = nil) -> SidebarGroup {
