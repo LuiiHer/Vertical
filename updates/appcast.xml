@@ -5,22 +5,39 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical Alpha Native</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Thu, 17 Dec 2026 16:04:43 -0400</pubDate>
-            <sparkle:version>49</sparkle:version>
+            <pubDate>Sat, 19 Dec 2026 17:04:03 -0400</pubDate>
+            <sparkle:version>50</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 (Build 49)</h2>
-<ul>
-<li>Updated Sparkle to 2.11.0.</li>
-<li>Restricted iCloud Passwords native messaging to Apple's official system helper.</li>
-<li>Fixed YouTube volume slider dragging during playback and prevented the Float window from intercepting slider drags.</li>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 · Build 50</h2>
+<h3>English</h3><ul>
+<li>Tab Sweep and Tab Archive help clear inactive tabs and bring them back. (#27)</li>
+<li>Space Routing sends matching sites to their designated Spaces. (#27)</li>
+<li>Rename tabs and group them by domain from the sidebar. (#27)</li>
+<li>Site Tweaks and Element Hide let you customize individual websites. (#29)</li>
+<li>The Now Playing strip shows current playback in the sidebar. (#29)</li>
+<li>Sidebar Favorites now size correctly as the sidebar expands on hover. (#28)</li>
+<li>Grab panels use an opaque backdrop and respect Reduce Transparency. Thanks to @glennndevv. (#21, #23)</li>
+<li>Cleaned up compiler warnings in release code. Thanks to @glennndevv. (#24)</li>
 </ul>
+<p>For Apple silicon Macs running macOS 14 or later. Download the signed and notarized DMG to install manually. The ZIP is the Sparkle update archive.</p>
+<h3>Español</h3><ul>
+<li>Tab Sweep y Tab Archive permiten archivar pestañas inactivas y recuperarlas. (#27)</li>
+<li>Space Routing envía los sitios que coinciden con tus reglas al espacio asignado. (#27)</li>
+<li>Renombra pestañas y agrúpalas por dominio desde la barra lateral. (#27)</li>
+<li>Site Tweaks y Element Hide permiten personalizar sitios individuales. (#29)</li>
+<li>La barra lateral muestra la reproducción actual en Now Playing. (#29)</li>
+<li>Los favoritos mantienen el tamaño correcto al expandir la barra lateral con el puntero. (#28)</li>
+<li>Los paneles de Grab usan un fondo opaco y respetan Reducir transparencia. Gracias a @glennndevv. (#21, #23)</li>
+<li>Se corrigieron avisos del compilador en el código de producción. Gracias a @glennndevv. (#24)</li>
+</ul>
+<p>Para Mac con Apple silicon y macOS 14 o posterior. Descarga el DMG firmado y notarizado para instalar manualmente. El ZIP es el archivo de actualización de Sparkle.</p>
 ]]></description>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build49/Vertical-0.1.0-build49-arm64.zip" length="20435735" type="application/octet-stream" sparkle:edSignature="OE+ob1VNzjc66No8DqNlizYsKkZak3GDqKZZfe03O5eeU9pJtIt8pBysYyA8urhu63B/kfaHHHLQVNf4ci5dDg=="></enclosure>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build50/Vertical-0.1.0-build50-arm64.zip" length="20273142" type="application/octet-stream" sparkle:edSignature="qMkNkNEo4bw1p7lqkAg82ltMZ1CM8PJktq4D8raSJllb/My79sO9f6qWqpg6/tz53RwK0qiK+fnMfpK3+BfaCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: tbRmSPA9mcnx2No7+hKO/MglxQbXU6KJfSb3jp55EqBeXOgVSUbxI+WbSMsoPZ9XogwM3xtjuJyDdWGvTRkhCg==
-length: 1514
+edSignature: 3hWysN2lCmW9YUXRrcNTMZEVTYD+uPe66j3aiwVY1w390TGgbwL7OAX3Vk5/kFBW4QqShRvYz8/foWjQjWSnCw==
+length: 3075
 -->
