@@ -2,11 +2,11 @@
 
 ## Release status (Pre-Alpha `0.1.0`)
 
-[Build 49 for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build49) is the current public Pre-Alpha download. It is signed with Developer ID Application and notarized by Apple.
+[Build 50 for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build50) is the current public Pre-Alpha download. It is signed with Developer ID Application and notarized by Apple.
 
 ## Install the DMG
 
-1. Open the [current release](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build49) and download [`Vertical-0.1.0-build49-arm64.dmg`](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build49/Vertical-0.1.0-build49-arm64.dmg). Use [`SHA256SUMS`](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build49/SHA256SUMS) to verify the download.
+1. Open the [current release](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build50) and download [`Vertical-0.1.0-build50-arm64.dmg`](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build50/Vertical-0.1.0-build50-arm64.dmg). Use [`SHA256SUMS`](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build50/SHA256SUMS) to verify the download.
 2. Open the disk image, drag **Vertical** to **Applications**, and open that copy from Finder.
 3. macOS may ask you to confirm the first opening of an app downloaded from the internet, including a notarized app. If macOS blocks Vertical or reports damage or malware, stop and check the download source. Keep Gatekeeper enabled and follow any policies set by your organization. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
 
@@ -21,7 +21,7 @@
 
 ## Updates (Sparkle)
 
-On public builds with an update feed, use **Vertical → Check for Updates…**. [Sparkle](https://sparkle-project.org/) checks the HTTPS feed and verifies the signatures on the feed and update archive. Automatic checks are off by default. The public feed currently offers Build 49 through the [Sparkle ZIP](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build49/Vertical-0.1.0-build49-arm64.zip). Builds without a configured feed require manual installation. Apple Development-signed local builds should stay on a compatible signing channel or be updated manually.
+On public builds with an update feed, use **Vertical → Check for Updates…**. [Sparkle](https://sparkle-project.org/) checks the HTTPS feed and verifies the signatures on the feed and update archive. Automatic checks are off by default. The public feed currently offers Build 50 through the [Sparkle ZIP](https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build50/Vertical-0.1.0-build50-arm64.zip). Builds without a configured feed require manual installation. Apple Development-signed local builds should stay on a compatible signing channel or be updated manually.
 
 ## Build from source
 
