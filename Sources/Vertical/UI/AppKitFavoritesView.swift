@@ -303,7 +303,10 @@ private final class FavoriteTileNSView: NSView {
         if abs(alphaValue - targetAlpha) > 0.01 { alphaValue = targetAlpha }
 
         let favRect = CGRect(x: (w - 24) / 2, y: (h - 24) / 2, width: 24, height: 24)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         faviconView.frame = favRect
+        CATransaction.commit()
         faviconView.configure(
             favicon: favorite.favicon,
             url: favorite.url,
@@ -319,12 +322,15 @@ private final class FavoriteTileNSView: NSView {
         if let badge = favorite.badge {
             let sz = badgeView.configure(badge: badge, url: favorite.url, palette: s.palette, usesSiteBadgeColor: s.usesSiteBadgeColor)
             let off = badge.isDot ? CGSize(width: 4, height: -4) : CGSize(width: 8, height: -6)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             badgeView.frame = CGRect(
                 x: favRect.maxX - sz.width + off.width,
                 y: favRect.minY + off.height,
                 width: sz.width,
                 height: sz.height
             )
+            CATransaction.commit()
         } else {
             badgeView.isHidden = true
         }
@@ -582,7 +588,10 @@ final class AppKitFavoritesNSView: NSView {
             if shouldAnimateInsertion, let prevF = oldFrames[fav.id], prevF.origin != target.origin {
                 animatedMoves.append((tile, target))
             } else {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
                 tile.frame = target
+                CATransaction.commit()
             }
             nextTiles[fav.id] = tile
         }

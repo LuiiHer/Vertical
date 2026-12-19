@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory(prefix="vertical-projection-") as directory:
     binary = Path(directory) / "check"
     subprocess.run(
         ["swiftc", str(types), str(ui / "SidebarProjection.swift"),
+         str(ui / "FavoriteGridMetrics.swift"),
          str(root / "Tests/SidebarProjectionChecks.swift"), "-o", str(binary)],
         check=True,
     )
