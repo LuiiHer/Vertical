@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build50">Download</a> · <a href="INSTALLATION.md#install-the-dmg">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
+  <a href="https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build51">Download</a> · <a href="INSTALLATION.md#install-the-dmg">Installation</a> · <a href="USER_GUIDE.md">User Guide</a> · <a href="https://github.com/LuiiHer/Vertical/issues">Report a bug</a>
 </p>
 
-> **Public Pre-Alpha 0.1.0 build 50.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build50). Signed with Developer ID Application and notarized by Apple. See the [installation guide](INSTALLATION.md) for macOS requirements and Sparkle updates.
+> **Public Pre-Alpha 0.1.0 build 51.** [Download for Apple silicon](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build51). Signed with Developer ID Application and notarized by Apple. See the [installation guide](INSTALLATION.md) for macOS requirements and Sparkle updates.
 
 <p align="center">
   <img src="docs/images/clear-with-favicons-compact.png" alt="Vertical Clear with Favicons layout in isolated QA" width="760">

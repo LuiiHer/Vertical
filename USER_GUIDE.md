@@ -141,7 +141,7 @@ Because Vertical is **Pre-Alpha**:
 
 - **Backups:** Local browser state is stored under `~/Library/Application Support/Vertical WebKit` (or `VerticalQA` for `--isolated` QA builds). Export bookmarks via **File → Export Bookmarks…** and keep an alternative browser available for critical tasks.
 - **YouTube playback notes:** Volume-slider dragging and post-ad mute restoration are fixed in Build 48; unbuffered VP9 MSE seeks may still pause briefly while waiting for keyframe decoding.
-- **Pre-Alpha DMG:** [Build 50](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build50) is the current Apple silicon download (Developer ID signed and notarized). See the [installation guide](INSTALLATION.md) for installation and Sparkle updates.
+- **Pre-Alpha DMG:** [Build 51](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build51) is the current Apple silicon download (Developer ID signed and notarized). See the [installation guide](INSTALLATION.md) for installation and Sparkle updates.
 - **Content blocking cold start:** On a cold profile, uBOL ruleset compilation can take ~15–21 seconds before first-request blocking is active.
 - **Full list:** See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
