@@ -77,6 +77,22 @@ enum SecuritySanitizers {
         return String(name.prefix(maxUTF16))
     }
 
+    static func isContextImageDownloadURL(_ url: URL) -> Bool {
+        validatedHTTPURL(url) != nil || url.scheme?.lowercased() == "blob"
+            || url.absoluteString.lowercased().hasPrefix("data:image/")
+    }
+
+    static func downloadDestinationExists(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0
+    }
+
+    static func nonemptyDownloadSize(at url: URL) -> Int64? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size > 0 else { return nil }
+        return info.st_size
+    }
+
     /// Returns true only when `url` points directly to a regular file (never a symlink, FIFO, or device), within optional byte limits.
     static func isRegularNonSymlinkFile(_ url: URL, maxBytes: UInt64? = nil) -> Bool {
         guard url.isFileURL else { return false }

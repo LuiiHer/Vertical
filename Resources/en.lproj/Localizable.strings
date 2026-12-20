@@ -1141,3 +1141,5 @@
 "Compact" = "Compact";
 "Show mute button" = "Show mute button";
 "Show progress line" = "Show progress line";
+"Could not prepare the download folder." = "Could not prepare the download folder.";
+"The downloaded file is missing or empty." = "The downloaded file is missing or empty.";
