@@ -416,6 +416,7 @@ struct SettingsView: View {
                 }
             }
             favoritesGridSettings
+            nowPlayingSettings
             cardContainer {
                 HStack(spacing: 8) {
                     choice(tr("Insignias de notificación"), "tabBadgeStyle", fallback: "glass",
@@ -511,6 +512,28 @@ struct SettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 Text(tr("Los favoritos adicionales ocupan nuevas filas. El rail compacto usa una columna."))
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var nowPlayingSettings: some View {
+        let enabled = state.preferences["nowPlayingEnabled"] != "false"
+        return cardContainer {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tr("Now Playing")).font(.headline)
+                preferenceToggle(tr("Show Now Playing"), key: "nowPlayingEnabled", defaultValue: true)
+                Group {
+                    choice(
+                        tr("Now Playing style"),
+                        NowPlayingStyle.preference,
+                        fallback: NowPlayingStyle.liquidGlass.rawValue,
+                        values: NowPlayingStyle.allCases.map { ($0.rawValue, $0.label) }
+                    )
+                    preferenceToggle(tr("Show mute button"), key: "nowPlayingShowMute", defaultValue: true)
+                    preferenceToggle(tr("Show progress line"), key: "nowPlayingShowProgress", defaultValue: true)
+                }
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.55)
             }
         }
     }

@@ -67,4 +67,35 @@ enum TabAudio {
             });
         })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world)
+
+    static let progressScript = """
+        const list = document.querySelectorAll('video, audio');
+        for (const m of list) {
+            if (m.isConnected && !m.paused && !m.ended && m.readyState >= 1 && Number.isFinite(m.duration) && m.duration > 0) {
+                const ratio = m.currentTime / m.duration;
+                return Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : null;
+            }
+        }
+        return null;
+        """
+
+    static let seekScript = """
+        const list = [...document.querySelectorAll('video, audio')];
+        const media = list.find(m => m.isConnected && !m.paused && !m.ended && m.readyState >= 1)
+            ?? list.find(m => m.isConnected && m.readyState >= 1);
+        if (!media) return null;
+        const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : null;
+        const cur = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+        let target = Math.max(0, cur + delta);
+        if (dur !== null) target = Math.min(dur, target);
+        if (media.seekable && media.seekable.length > 0) {
+            const start = media.seekable.start(0);
+            const end = media.seekable.end(media.seekable.length - 1);
+            if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+                target = Math.max(start, Math.min(end, target));
+            }
+        }
+        try { media.currentTime = target; } catch (_) { return null; }
+        return (dur !== null && dur > 0) ? Math.max(0, Math.min(1, target / dur)) : null;
+        """
 }

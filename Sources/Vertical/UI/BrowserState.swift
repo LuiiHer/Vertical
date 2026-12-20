@@ -420,7 +420,10 @@ public final class BrowserState {
     var nowPlaying: NowPlayingItem?
     var onToggleNowPlaying: ((String) -> Void)?
     var onMuteNowPlaying: ((String) -> Void)?
+    var onPreviousNowPlaying: ((String) -> Void)?
+    var onNextNowPlaying: ((String) -> Void)?
     var onFocusNowPlaying: ((String) -> Void)?
+    var onDismissNowPlaying: ((String) -> Void)?
     var onRenameTab: ((String) -> Void)?
     var onAutoGroupTabs: (() -> Void)?
     var onOpenTabArchive: (() -> Void)?

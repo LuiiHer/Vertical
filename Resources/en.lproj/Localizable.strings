@@ -1128,6 +1128,16 @@
 "Focus playing tab: %@" = "Focus playing tab: %@";
 "Resume playback" = "Resume playback";
 "Pause playback" = "Pause playback";
+"Previous track" = "Previous track";
+"Next track" = "Next track";
 "Unmute playing tab" = "Unmute playing tab";
 "Mute playing tab" = "Mute playing tab";
 "Now Playing" = "Now Playing";
+"Dismiss Now Playing" = "Dismiss Now Playing";
+"Show Now Playing" = "Show Now Playing";
+"Now Playing style" = "Now Playing style";
+"Liquid Glass" = "Liquid Glass";
+"Subtle" = "Subtle";
+"Compact" = "Compact";
+"Show mute button" = "Show mute button";
+"Show progress line" = "Show progress line";

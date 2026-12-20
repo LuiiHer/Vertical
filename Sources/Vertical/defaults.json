@@ -82,5 +82,9 @@
   ],
   "activeSpaceId": "space-general",
   "favorites": [],
-  "autoArchiveHours": 24
+  "autoArchiveHours": 24,
+  "nowPlayingEnabled": true,
+  "nowPlayingStyle": "liquidGlass",
+  "nowPlayingShowMute": true,
+  "nowPlayingShowProgress": true
 }

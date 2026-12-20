@@ -1128,6 +1128,16 @@
 "Focus playing tab: %@" = "Ir a la pestaña en reproducción: %@";
 "Resume playback" = "Reanudar reproducción";
 "Pause playback" = "Pausar reproducción";
+"Previous track" = "Pista anterior";
+"Next track" = "Pista siguiente";
 "Unmute playing tab" = "Activar sonido de la pestaña en reproducción";
 "Mute playing tab" = "Silenciar la pestaña en reproducción";
 "Now Playing" = "En reproducción";
+"Dismiss Now Playing" = "Ocultar En reproducción";
+"Show Now Playing" = "Mostrar En reproducción";
+"Now Playing style" = "Estilo de En reproducción";
+"Liquid Glass" = "Liquid Glass";
+"Subtle" = "Sutil";
+"Compact" = "Compacto";
+"Show mute button" = "Mostrar botón de silencio";
+"Show progress line" = "Mostrar línea de progreso";
