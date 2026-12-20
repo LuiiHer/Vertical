@@ -163,7 +163,10 @@ final class Tab: NSObject {
     var navigationRefreshPending = false
     var audibleDocuments: Set<String> = []
     var playingMediaDocuments: Set<String> = []
-    var mediaSuspendedByStrip = false
+    var mediaPausedByStrip = false
+    var mediaResumingByStrip = false
+    var stripPauseInFlight = 0
+    var stripResumeTimer: Timer?
     var nowPlayingDismissed = false
     var mediaProgress: Double?
     var loaded = false
@@ -258,7 +261,11 @@ final class Tab: NSObject {
         navigationRefreshPending = false
         audibleDocuments.removeAll()
         playingMediaDocuments.removeAll()
-        mediaSuspendedByStrip = false
+        mediaPausedByStrip = false
+        mediaResumingByStrip = false
+        stripPauseInFlight = 0
+        stripResumeTimer?.invalidate()
+        stripResumeTimer = nil
         nowPlayingDismissed = false
         mediaProgress = nil
         let currentWeb = web
@@ -2934,8 +2941,15 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 DispatchQueue.main.async {
                     guard let page, let owner = page.navigationDelegate as? VerticalController,
                           page.nativeAudioObservation != nil else { return }
+                    let wasAudible = page.nativeAudible
                     page.nativeAudible = audible
                     if let tab = owner.tabs.first(where: { $0.web === page }) {
+                        if !wasAudible && audible && tab.stripPauseInFlight == 0 {
+                            tab.mediaPausedByStrip = false
+                            tab.mediaResumingByStrip = false
+                            tab.stripResumeTimer?.invalidate()
+                            tab.stripResumeTimer = nil
+                        }
                         owner.updateAudioBadge(for: tab)
                     }
                     if page.superview === owner.pageHost, page.alphaValue == 0 { owner.layout() }
@@ -5726,9 +5740,23 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
               let documentID = body["documentID"] as? String, (1...64).contains(documentID.count),
               let audible = body["audible"] as? Bool,
               let playing = body["playing"] as? Bool else { return }
+        let inPagePlay = body["inPagePlay"] as? Bool ?? false
         let wasPlaying = !tab.playingMediaDocuments.isEmpty
-        if playing { tab.playingMediaDocuments.insert(documentID) }
-        else { tab.playingMediaDocuments.remove(documentID) }
+        if playing {
+            tab.playingMediaDocuments.insert(documentID)
+            if tab.stripPauseInFlight == 0 {
+                tab.mediaPausedByStrip = false
+                tab.mediaResumingByStrip = false
+                tab.stripResumeTimer?.invalidate()
+                tab.stripResumeTimer = nil
+            }
+        } else {
+            tab.playingMediaDocuments.remove(documentID)
+            if inPagePlay && tab.mediaPausedByStrip && tab.stripPauseInFlight == 0 {
+                tab.mediaPausedByStrip = false
+                beginStripResumeGrace(for: tab)
+            }
+        }
         if audible {
             tab.audibleDocuments.insert(documentID)
         } else {
@@ -11689,13 +11717,104 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             passed = await expect("audible HTML audio", audible: true, documents: 1) && passed
             let visible = browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == false
             toggleNowPlaying(tab.id)
-            let suspended = await web.requestMediaPlaybackState() == .suspended
-            let paused = browserState.nowPlaying?.paused == true
+            var stripPausedMedia = false
+            for _ in 0..<40 {
+                let domPaused = (try? await web.evaluateJavaScript("document.querySelector('audio').paused")) as? Bool == true
+                let state = await web.requestMediaPlaybackState()
+                if domPaused && state != .suspended && state != .playing &&
+                    browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == true &&
+                    tab.mediaPausedByStrip {
+                    stripPausedMedia = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            print("[QA_P0_AUDIO \(visible && stripPausedMedia ? "PASS" : "FAIL")] Now Playing strip pause pauses media without suspending")
+            passed = visible && stripPausedMedia && passed
+
+            // In-page .play() directly without unpausing from the strip must succeed immediately.
+            _ = try await web.callAsyncJavaScript("await document.querySelector('audio').play()", arguments: [:], in: nil, contentWorld: .page)
+            var inPagePlayed = false
+            for _ in 0..<40 {
+                let domPlaying = (try? await web.evaluateJavaScript("!document.querySelector('audio').paused")) as? Bool == true
+                let state = await web.requestMediaPlaybackState()
+                if domPlaying && state == .playing &&
+                    browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == false &&
+                    !tab.mediaPausedByStrip {
+                    inPagePlayed = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            print("[QA_P0_AUDIO \(inPagePlayed ? "PASS" : "FAIL")] In-page play succeeds immediately while strip was paused")
+            passed = inPagePlayed && passed
+            passed = await expect("audible HTML audio after in-page play", audible: true, documents: 1) && passed
+
+            // Resuming from the strip also works cleanly when paused via the strip.
             toggleNowPlaying(tab.id)
-            let resumed = await web.requestMediaPlaybackState() == .playing
-            let stripWorks = visible && suspended && paused && resumed && browserState.nowPlaying?.paused == false
-            print("[QA_P0_AUDIO \(stripWorks ? "PASS" : "FAIL")] Now Playing reflects and controls playback")
+            var pausedForResume = false
+            for _ in 0..<40 {
+                let domPaused = (try? await web.evaluateJavaScript("document.querySelector('audio').paused")) as? Bool == true
+                if domPaused && browserState.nowPlaying?.paused == true && tab.mediaPausedByStrip {
+                    pausedForResume = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            toggleNowPlaying(tab.id)
+            var stripResumed = false
+            for _ in 0..<40 {
+                let domPlaying = (try? await web.evaluateJavaScript("!document.querySelector('audio').paused")) as? Bool == true
+                let state = await web.requestMediaPlaybackState()
+                if domPlaying && state == .playing &&
+                    browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == false &&
+                    !tab.mediaPausedByStrip {
+                    stripResumed = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            let stripWorks = pausedForResume && stripResumed
+            print("[QA_P0_AUDIO \(stripWorks ? "PASS" : "FAIL")] Now Playing strip resume restores playback cleanly")
             passed = stripWorks && passed
+            passed = await expect("audible HTML audio after strip resume", audible: true, documents: 1) && passed
+
+            // Starting a second media element on the same page while paused by strip also plays immediately.
+            toggleNowPlaying(tab.id)
+            var pausedBeforeSecond = false
+            for _ in 0..<40 {
+                let domPaused = (try? await web.evaluateJavaScript("document.querySelector('audio').paused")) as? Bool == true
+                if domPaused && browserState.nowPlaying?.paused == true && tab.mediaPausedByStrip {
+                    pausedBeforeSecond = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            _ = try await web.callAsyncJavaScript("""
+                const extra = document.createElement('audio');
+                extra.id = 'extra-audio';
+                extra.loop = true;
+                extra.src = document.querySelector('audio').src;
+                document.body.appendChild(extra);
+                await extra.play();
+                """, arguments: [:], in: nil, contentWorld: .page)
+            var secondInPagePlayed = false
+            for _ in 0..<40 {
+                let extraPlaying = (try? await web.evaluateJavaScript("!document.querySelector('#extra-audio').paused")) as? Bool == true
+                let state = await web.requestMediaPlaybackState()
+                if extraPlaying && state != .suspended &&
+                    browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.paused == false &&
+                    !tab.mediaPausedByStrip {
+                    secondInPagePlayed = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            _ = try? await web.evaluateJavaScript("const ex = document.querySelector('#extra-audio'); if (ex) { ex.pause(); ex.removeAttribute('src'); ex.load(); ex.remove(); } true")
+            _ = try await web.callAsyncJavaScript("await document.querySelector('audio').play()", arguments: [:], in: nil, contentWorld: .page)
+            let audioRestored = await expect("audible HTML audio restored", audible: true, documents: 1)
+            print("[QA_P0_AUDIO \(pausedBeforeSecond && secondInPagePlayed && audioRestored ? "PASS" : "FAIL")] Second media element plays immediately while strip was paused")
+            passed = pausedBeforeSecond && secondInPagePlayed && audioRestored && passed
 
             // Single-tab seek (-10s / +10s) and progress sampling.
             _ = try? await web.evaluateJavaScript("document.querySelector('audio').currentTime = 0.75; true")
@@ -11722,7 +11841,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             bindWebView(secondWeb, to: secondAudioTab)
             secondAudioTab.loaded = true
             tabs.append(secondAudioTab)
-            secondAudioTab.mediaSuspendedByStrip = true
+            secondAudioTab.mediaPausedByStrip = true
             syncNowPlaying()
             let twoCandidates = nowPlayingCandidates().count == 2
             activate(tab)
@@ -18774,10 +18893,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             tab.playingMediaDocuments.removeAll()
             tab.nowPlayingDismissed = false
             tab.mediaProgress = nil
-            if tab.mediaSuspendedByStrip {
-                tab.mediaSuspendedByStrip = false
-                webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
-            }
+            tab.mediaPausedByStrip = false
+            tab.mediaResumingByStrip = false
+            tab.stripPauseInFlight = 0
+            tab.stripResumeTimer?.invalidate()
+            tab.stripResumeTimer = nil
             updateAudioBadge(for: tab)
             applySiteTweaks(to: webView)
         }
@@ -25753,11 +25873,27 @@ extension VerticalController {
 
     private func isMediaCandidate(_ tab: Tab) -> Bool {
         guard let web = tab.web as? VerticalWebView else { return false }
-        return tab.mediaSuspendedByStrip || !tab.playingMediaDocuments.isEmpty || web.nativeAudible
+        return tab.mediaPausedByStrip || tab.mediaResumingByStrip || !tab.playingMediaDocuments.isEmpty || web.nativeAudible
     }
 
     private func nowPlayingCandidates() -> [Tab] {
         tabs.filter { isMediaCandidate($0) && !$0.nowPlayingDismissed }
+    }
+
+    private func beginStripResumeGrace(for tab: Tab) {
+        tab.mediaResumingByStrip = true
+        tab.stripResumeTimer?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self, weak tab] _ in
+            Task { @MainActor [weak self, weak tab] in
+                guard let self, let tab else { return }
+                tab.stripResumeTimer = nil
+                guard tab.mediaResumingByStrip else { return }
+                tab.mediaResumingByStrip = false
+                self.syncNowPlaying()
+            }
+        }
+        timer.tolerance = 0.2
+        tab.stripResumeTimer = timer
     }
 
     private func syncNowPlaying() {
@@ -25789,7 +25925,7 @@ extension VerticalController {
                     ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
                 url: tabURL,
                 favicon: resolvedFavicon,
-                paused: tab.mediaSuspendedByStrip,
+                paused: tab.mediaPausedByStrip,
                 muted: tab.data["isMuted"] as? Bool == true,
                 progress: showProgress ? tab.mediaProgress : nil
             )
@@ -25800,7 +25936,7 @@ extension VerticalController {
 
     private func updateNowPlayingProgressTimer(selected: Tab?) {
         let showProgress = config["nowPlayingShowProgress"] as? Bool ?? true
-        guard let selected, !selected.mediaSuspendedByStrip, showProgress else {
+        guard let selected, !selected.mediaPausedByStrip, showProgress else {
             nowPlayingProgressTimer?.invalidate()
             nowPlayingProgressTimer = nil
             nowPlayingProgressInFlight = false
@@ -25824,7 +25960,7 @@ extension VerticalController {
               !nowPlayingProgressInFlight,
               let id = browserState.nowPlaying?.id,
               let tab = tabs.first(where: { $0.id == id }),
-              !tab.mediaSuspendedByStrip,
+              !tab.mediaPausedByStrip,
               let web = tab.web,
               tab.localPDF == nil else { return }
         let generation = tab.navigationGeneration
@@ -25840,7 +25976,7 @@ extension VerticalController {
             )
             guard tab.navigationGeneration == generation,
                   self.browserState.nowPlaying?.id == tab.id,
-                  !tab.mediaSuspendedByStrip else { return }
+                  !tab.mediaPausedByStrip else { return }
             let nextProgress = (raw as? NSNumber).map { max(0.0, min(1.0, $0.doubleValue)) }
             if tab.mediaProgress != nextProgress {
                 tab.mediaProgress = nextProgress
@@ -25852,9 +25988,60 @@ extension VerticalController {
     private func toggleNowPlaying(_ id: String) {
         guard browserState.nowPlaying?.id == id, let tab = tabs.first(where: { $0.id == id }),
               let web = tab.web else { return }
-        tab.mediaSuspendedByStrip.toggle()
-        web.setAllMediaPlaybackSuspended(tab.mediaSuspendedByStrip, completionHandler: nil)
-        syncNowPlaying()
+        let shouldPause = !tab.mediaPausedByStrip
+        tab.mediaPausedByStrip = shouldPause
+        let generation = tab.navigationGeneration
+        if shouldPause {
+            tab.mediaResumingByStrip = false
+            tab.stripResumeTimer?.invalidate()
+            tab.stripResumeTimer = nil
+            tab.stripPauseInFlight += 1
+            syncNowPlaying()
+            guard tab.localPDF == nil else {
+                tab.stripPauseInFlight = max(0, tab.stripPauseInFlight - 1)
+                return
+            }
+            Task { @MainActor [weak tab, weak web] in
+                defer {
+                    if let tab {
+                        tab.stripPauseInFlight = max(0, tab.stripPauseInFlight - 1)
+                    }
+                }
+                guard let tab, let web, tab.web === web, tab.navigationGeneration == generation else { return }
+                _ = try? await web.callAsyncJavaScript(
+                    TabAudio.pauseScript,
+                    arguments: [:],
+                    in: nil,
+                    contentWorld: TabAudio.world
+                )
+            }
+        } else {
+            beginStripResumeGrace(for: tab)
+            syncNowPlaying()
+            guard tab.localPDF == nil else {
+                tab.mediaResumingByStrip = false
+                tab.stripResumeTimer?.invalidate()
+                tab.stripResumeTimer = nil
+                syncNowPlaying()
+                return
+            }
+            Task { @MainActor [weak self, weak tab, weak web] in
+                guard let self, let tab, let web, tab.web === web, tab.navigationGeneration == generation else { return }
+                let resumed = (try? await web.callAsyncJavaScript(
+                    TabAudio.resumeScript,
+                    arguments: [:],
+                    in: nil,
+                    contentWorld: TabAudio.world
+                ) as? Bool) ?? false
+                guard tab.web === web, tab.navigationGeneration == generation else { return }
+                if !resumed && tab.playingMediaDocuments.isEmpty && (web as? VerticalWebView)?.nativeAudible != true {
+                    tab.mediaResumingByStrip = false
+                    tab.stripResumeTimer?.invalidate()
+                    tab.stripResumeTimer = nil
+                    self.syncNowPlaying()
+                }
+            }
+        }
     }
 
     private func dismissNowPlaying(_ id: String) {
