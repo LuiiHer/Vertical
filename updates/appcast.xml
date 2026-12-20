@@ -5,39 +5,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical Alpha Native</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Sat, 19 Dec 2026 17:04:03 -0400</pubDate>
-            <sparkle:version>50</sparkle:version>
+            <pubDate>Sun, 20 Dec 2026 10:05:35 -0400</pubDate>
+            <sparkle:version>51</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 · Build 50</h2>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 · Build 51</h2>
 <h3>English</h3><ul>
-<li>Tab Sweep and Tab Archive help clear inactive tabs and bring them back. (#27)</li>
-<li>Space Routing sends matching sites to their designated Spaces. (#27)</li>
-<li>Rename tabs and group them by domain from the sidebar. (#27)</li>
-<li>Site Tweaks and Element Hide let you customize individual websites. (#29)</li>
-<li>The Now Playing strip shows current playback in the sidebar. (#29)</li>
-<li>Sidebar Favorites now size correctly as the sidebar expands on hover. (#28)</li>
-<li>Grab panels use an opaque backdrop and respect Reduce Transparency. Thanks to @glennndevv. (#21, #23)</li>
-<li>Cleaned up compiler warnings in release code. Thanks to @glennndevv. (#24)</li>
+<li>The two-row Now Playing mini player uses Liquid Glass on macOS 26 and respects Reduce Transparency. Cycle through playing tabs, seek by 10 seconds, mute or dismiss playback, and customize the player in Settings → Appearance. (#31)</li>
+<li>After pausing from the sidebar, resume playback directly on the webpage. (#33)</li>
+<li>Save Gemini and embedded blob images through the tab’s WebKit session. Downloads report completion after Vertical verifies the saved file contains data. (#32)</li>
 </ul>
-<p>For Apple silicon Macs running macOS 14 or later. Download the signed and notarized DMG to install manually. The ZIP is the Sparkle update archive.</p>
+<p>For Apple silicon Macs running macOS 14 or later. The DMG is for manual installation. The ZIP is the Sparkle update archive.</p>
 <h3>Español</h3><ul>
-<li>Tab Sweep y Tab Archive permiten archivar pestañas inactivas y recuperarlas. (#27)</li>
-<li>Space Routing envía los sitios que coinciden con tus reglas al espacio asignado. (#27)</li>
-<li>Renombra pestañas y agrúpalas por dominio desde la barra lateral. (#27)</li>
-<li>Site Tweaks y Element Hide permiten personalizar sitios individuales. (#29)</li>
-<li>La barra lateral muestra la reproducción actual en Now Playing. (#29)</li>
-<li>Los favoritos mantienen el tamaño correcto al expandir la barra lateral con el puntero. (#28)</li>
-<li>Los paneles de Grab usan un fondo opaco y respetan Reducir transparencia. Gracias a @glennndevv. (#21, #23)</li>
-<li>Se corrigieron avisos del compilador en el código de producción. Gracias a @glennndevv. (#24)</li>
+<li>El minirreproductor Now Playing tiene dos filas, usa Liquid Glass en macOS 26 y respeta Reducir transparencia. Cambia de pestaña en reproducción, salta 10 segundos, silencia o cierra el reproductor y personalízalo en Ajustes → Apariencia. (#31)</li>
+<li>Tras pausar desde la barra lateral, reanuda la reproducción en la página. (#33)</li>
+<li>Guarda imágenes blob de Gemini y de marcos incrustados desde la sesión WebKit de la pestaña. Vertical confirma la descarga cuando el archivo contiene datos. (#32)</li>
 </ul>
-<p>Para Mac con Apple silicon y macOS 14 o posterior. Descarga el DMG firmado y notarizado para instalar manualmente. El ZIP es el archivo de actualización de Sparkle.</p>
+<p>Para Mac con Apple silicon y macOS 14 o posterior. Usa el DMG para la instalación manual. El ZIP es el archivo de actualización de Sparkle.</p>
 ]]></description>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build50/Vertical-0.1.0-build50-arm64.zip" length="20273142" type="application/octet-stream" sparkle:edSignature="qMkNkNEo4bw1p7lqkAg82ltMZ1CM8PJktq4D8raSJllb/My79sO9f6qWqpg6/tz53RwK0qiK+fnMfpK3+BfaCw=="></enclosure>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build51/Vertical-0.1.0-build51-arm64.zip" length="20350470" type="application/octet-stream" sparkle:edSignature="2WivmdwqcfmmBDLOJab31+zlUAEqPv8rSPlOPDTYWoaWg3aCxEXd2xjVaMi5/YwYLb4tuLTR5Y0ARwInWE86Cg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 3hWysN2lCmW9YUXRrcNTMZEVTYD+uPe66j3aiwVY1w390TGgbwL7OAX3Vk5/kFBW4QqShRvYz8/foWjQjWSnCw==
-length: 3075
+edSignature: bTgrfIOZe0Rkz5rZwqGLvIwBJG26fuey2i4AgYhI2gnZGklsKQ9FHp4pgwznfyWX8K9csEPtH5eC1lbcEztICQ==
+length: 2615
 -->
