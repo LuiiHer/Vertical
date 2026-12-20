@@ -164,6 +164,8 @@ final class Tab: NSObject {
     var audibleDocuments: Set<String> = []
     var playingMediaDocuments: Set<String> = []
     var mediaSuspendedByStrip = false
+    var nowPlayingDismissed = false
+    var mediaProgress: Double?
     var loaded = false
     var lastActiveAt: Date = Date()
     var lastActiveSeq: UInt64 = 0
@@ -257,6 +259,8 @@ final class Tab: NSObject {
         audibleDocuments.removeAll()
         playingMediaDocuments.removeAll()
         mediaSuspendedByStrip = false
+        nowPlayingDismissed = false
+        mediaProgress = nil
         let currentWeb = web
         Task { @MainActor [weak self, weak currentWeb] in
             self?.settlePiPLifecycle(for: currentWeb, active: false)
@@ -696,6 +700,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var elementPickerToken: UUID?
     private var liveCardSnapshotter: LiveCardSnapshotter?
     private var smartRefreshTimer: Timer?
+    private var nowPlayingProgressTimer: Timer?
+    private var nowPlayingProgressInFlight = false
     private var config: JSON = [:]
     var tabs: [Tab] = []
     var activeID = ""
@@ -1216,7 +1222,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 if key == "pinnedTabsColumns", let columns = Int(value) {
                     preference = columns
                 } else {
-                    preference = ["shieldEnabled", "hoverExpand"].contains(key) ? value == "true" : value
+                    let boolKeys = [
+                        "shieldEnabled",
+                        "hoverExpand",
+                        "nowPlayingEnabled",
+                        "nowPlayingShowMute",
+                        "nowPlayingShowProgress",
+                    ]
+                    preference = boolKeys.contains(key) ? value == "true" : value
                 }
                 _ = try? self?.dispatch("setConfig", [key, preference])
             },
@@ -2255,6 +2268,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         for tab in tabs { tab.hibernationCheck = nil }
         smartRefreshTimer?.invalidate()
         smartRefreshTimer = nil
+        nowPlayingProgressTimer?.invalidate()
+        nowPlayingProgressTimer = nil
+        nowPlayingProgressInFlight = false
         liveCardSnapshotter?.cancelAll()
         peek?.close()
         for preview in littleWindows { preview.window?.orderOut(nil); closePreview(preview) }
@@ -4291,10 +4307,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             browserState.onOpenResourceLens = { [weak self] in self?.openResourceLensAction() }
             browserState.onToggleNowPlaying = { [weak self] id in self?.toggleNowPlaying(id) }
             browserState.onMuteNowPlaying = { [weak self] id in self?.toggleTabMute(id) }
+            browserState.onPreviousNowPlaying = { [weak self] id in self?.stepNowPlaying(id, direction: -1) }
+            browserState.onNextNowPlaying = { [weak self] id in self?.stepNowPlaying(id, direction: 1) }
             browserState.onFocusNowPlaying = { [weak self] id in
                 guard let self, let tab = self.tabs.first(where: { $0.id == id }) else { return }
                 self.activate(tab)
             }
+            browserState.onDismissNowPlaying = { [weak self] id in self?.dismissNowPlaying(id) }
             browserState.onRenameTab = { [weak self] id in self?.renameSidebarTab(id) }
             browserState.onAutoGroupTabs = { [weak self] in self?.autoGroupSidebarTabs() }
             browserState.onOpenTabArchive = { [weak self] in self?.openTabArchive() }
@@ -4339,6 +4358,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences["pinchZoom"] = (config["pinchZoom"] as? Bool ?? true) ? "true" : "false"
         displayedPreferences["peekEnabled"] = isPeekEnabled ? "true" : "false"
         displayedPreferences["littleArcEnabled"] = isLittleArcEnabled ? "true" : "false"
+        displayedPreferences["nowPlayingEnabled"] = (config["nowPlayingEnabled"] as? Bool ?? true) ? "true" : "false"
+        displayedPreferences["nowPlayingShowMute"] = (config["nowPlayingShowMute"] as? Bool ?? true) ? "true" : "false"
+        displayedPreferences["nowPlayingShowProgress"] = (config["nowPlayingShowProgress"] as? Bool ?? true) ? "true" : "false"
+        displayedPreferences[NowPlayingStyle.preference] = NowPlayingStyle.resolved(config[NowPlayingStyle.preference] as? String).rawValue
         if bState.preferences != displayedPreferences { bState.preferences = displayedPreferences }
         if bState.tabSweep != tabWorkflows.sweep { bState.tabSweep = tabWorkflows.sweep }
         if bState.tabArchive != tabWorkflows.archive || previousSpaces != bState.spaces {
@@ -6792,6 +6815,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if key == "pinchZoom", let enabled = value as? Bool {
                 for web in externalPages { web.allowsMagnification = enabled }
             }
+            if key == "nowPlayingEnabled", value as? Bool == true {
+                for tab in tabs { tab.nowPlayingDismissed = false }
+            }
+            if ["nowPlayingEnabled", "nowPlayingShowProgress", "nowPlayingShowMute", NowPlayingStyle.preference].contains(key) {
+                syncNowPlaying()
+            }
             applyAppearance()
             changed()
             return config
@@ -7161,6 +7190,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                        "material": ["solid", "translucent"], "spaceThemeMode": ["global", "per-space"],
                        "clearRailWidth": ["84", "96"],
                        "clearControlsLocation": ["sidebar", "topHover"],
+                       NowPlayingStyle.preference: NowPlayingStyle.allCases.map(\.rawValue),
                        "globalColorScheme": ["light", "dark", "system", "scheduled"],
                        "globalAccentColor": ["blue", "emerald", "purple", "rose", "steel"],
                        "appIcon": ["principal", "dark", "crystalPurple", "oceanBlue", "palletePink", "whistleGreen"]]
@@ -7187,7 +7217,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         case "chromeLayout": return (value as? String).flatMap(ChromeLayout.init(rawValue:)) != nil
         case "clearSidebarWidth": return (value as? String).flatMap(Int.init).map { (190...4096).contains($0) } == true
         case "minimalAddress", "shiftScrollSpaces": return ["true", "false"].contains(value as? String ?? "")
-        case "hoverExpand", "restoreSession", "shieldEnabled", "trackpadGestures", "pinchZoom", "peekEnabled", "littleArcEnabled", "spellCheckEnabled", "askWhereToSave", "developerMode": return value is Bool
+        case "hoverExpand", "restoreSession", "shieldEnabled", "trackpadGestures", "pinchZoom", "peekEnabled", "littleArcEnabled", "spellCheckEnabled", "askWhereToSave", "developerMode", "nowPlayingEnabled", "nowPlayingShowMute", "nowPlayingShowProgress": return value is Bool
         case "downloadsDirectory": return (value as? String).map(SecuritySanitizers.isSafeDirectoryPath) == true
         case "customSearchURL": return (value as? String).map(SecuritySanitizers.isValidCustomSearchTemplate) == true
         case "chromeGradientStops", "chromeGradientNodes", "chromeSurfaceMix", "chromeIntensity", "chromeTranslucency", "chromeGradientDirection", "chromeGrainEnabled", "chromeGrainAmount", "chromeStyleReset": return value is String
@@ -11563,6 +11593,66 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             let stripWorks = visible && suspended && paused && resumed && browserState.nowPlaying?.paused == false
             print("[QA_P0_AUDIO \(stripWorks ? "PASS" : "FAIL")] Now Playing reflects and controls playback")
             passed = stripWorks && passed
+
+            // Single-tab seek (-10s / +10s) and progress sampling.
+            _ = try? await web.evaluateJavaScript("document.querySelector('audio').currentTime = 0.75; true")
+            stepNowPlaying(tab.id, direction: -1)
+            var soughtBack = false
+            for _ in 0..<20 {
+                let t = (try? await web.evaluateJavaScript("document.querySelector('audio').currentTime")) as? Double
+                if let t, t < 0.35 {
+                    soughtBack = true
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            stepNowPlaying(tab.id, direction: 1)
+            var hasProgress = browserState.nowPlaying?.progress != nil
+            for _ in 0..<20 where !hasProgress {
+                hasProgress = browserState.nowPlaying?.progress != nil
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            // Multi-tab cycling between 2 media candidates.
+            let secondAudioTab = makeTab(["id": UUID().uuidString, "spaceId": spaceID, "url": site.absoluteString])
+            let secondWeb = makeExternalWebView()
+            bindWebView(secondWeb, to: secondAudioTab)
+            secondAudioTab.loaded = true
+            tabs.append(secondAudioTab)
+            secondAudioTab.mediaSuspendedByStrip = true
+            syncNowPlaying()
+            let twoCandidates = nowPlayingCandidates().count == 2
+            activate(tab)
+            syncNowPlaying()
+            stepNowPlaying(tab.id, direction: 1)
+            let cycledNext = activeID == secondAudioTab.id && browserState.nowPlaying?.id == secondAudioTab.id
+            stepNowPlaying(secondAudioTab.id, direction: -1)
+            let cycledPrev = activeID == tab.id && browserState.nowPlaying?.id == tab.id
+            close(secondAudioTab.id)
+            activate(tab)
+            syncNowPlaying()
+            let stepWorks = soughtBack && hasProgress && twoCandidates && cycledNext && cycledPrev
+            print("[QA_P0_AUDIO \(stepWorks ? "PASS" : "FAIL")] Now Playing step seeks single tab and cycles multiple tabs (seek=\(soughtBack) progress=\(hasProgress) two=\(twoCandidates) next=\(cycledNext) prev=\(cycledPrev))")
+            passed = stepWorks && passed
+
+            // Dismiss hides current playback session; preferences update strip state live.
+            dismissNowPlaying(tab.id)
+            let dismissedHides = browserState.nowPlaying == nil
+            _ = try? dispatch("setConfig", ["nowPlayingStyle", "subtle"])
+            let styleUpdated = browserState.preferences[NowPlayingStyle.preference] == "subtle"
+            _ = try? dispatch("setConfig", ["nowPlayingShowMute", false])
+            let mutePrefUpdated = browserState.preferences["nowPlayingShowMute"] == "false"
+            _ = try? dispatch("setConfig", ["nowPlayingShowProgress", false])
+            let progressPrefUpdated = browserState.preferences["nowPlayingShowProgress"] == "false"
+            _ = try? dispatch("setConfig", ["nowPlayingEnabled", false])
+            _ = try? dispatch("setConfig", ["nowPlayingEnabled", true])
+            let reenabledShows = browserState.nowPlaying?.id == tab.id && browserState.nowPlaying?.progress == nil
+            _ = try? dispatch("setConfig", ["nowPlayingStyle", "liquidGlass"])
+            _ = try? dispatch("setConfig", ["nowPlayingShowMute", true])
+            _ = try? dispatch("setConfig", ["nowPlayingShowProgress", true])
+            let settingsWork = dismissedHides && styleUpdated && mutePrefUpdated && progressPrefUpdated && reenabledShows
+            print("[QA_P0_AUDIO \(settingsWork ? "PASS" : "FAIL")] Now Playing dismiss and settings preferences update live")
+            passed = settingsWork && passed
             if let host = site.host.flatMap(SiteIdentity.host) {
                 _ = try await web.evaluateJavaScript("document.body.appendChild(document.createElement('p')); true")
                 updateSiteTweaks(["presets": ["grayscale"], "hidden": ["body > p:nth-of-type(1)"]], for: host)
@@ -18579,6 +18669,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             tab.originatingTabID = nil
             tab.audibleDocuments.removeAll()
             tab.playingMediaDocuments.removeAll()
+            tab.nowPlayingDismissed = false
+            tab.mediaProgress = nil
             if tab.mediaSuspendedByStrip {
                 tab.mediaSuspendedByStrip = false
                 webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
@@ -18761,6 +18853,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 tab.data["favicon"] = uri
                 tab.data["faviconOrigin"] = origin
                 self.updateNavigationPresentation(for: tab)
+                if changed { self.syncNowPlaying() }
                 for peer in self.tabs where peer !== tab && peer.data["favicon"] == nil {
                     guard let address = peer.data["url"] as? String,
                           SiteIdentity.origin(URL(string: address)) == origin,
@@ -25538,19 +25631,102 @@ extension VerticalController {
                                in: SiteTweaksScript.world, completionHandler: nil)
     }
 
+    private func isMediaCandidate(_ tab: Tab) -> Bool {
+        guard let web = tab.web as? VerticalWebView else { return false }
+        return tab.mediaSuspendedByStrip || !tab.playingMediaDocuments.isEmpty || web.nativeAudible
+    }
+
+    private func nowPlayingCandidates() -> [Tab] {
+        tabs.filter { isMediaCandidate($0) && !$0.nowPlayingDismissed }
+    }
+
     private func syncNowPlaying() {
-        let candidates = tabs.filter {
-            guard let web = $0.web as? VerticalWebView else { return false }
-            return $0.mediaSuspendedByStrip || !$0.playingMediaDocuments.isEmpty || web.nativeAudible
+        let stripEnabled = config["nowPlayingEnabled"] as? Bool ?? true
+        let showProgress = config["nowPlayingShowProgress"] as? Bool ?? true
+        for tab in tabs where !isMediaCandidate(tab) {
+            if tab.nowPlayingDismissed { tab.nowPlayingDismissed = false }
+            if tab.mediaProgress != nil { tab.mediaProgress = nil }
         }
+        guard stripEnabled else {
+            if browserState.nowPlaying != nil { browserState.nowPlaying = nil }
+            updateNowPlayingProgressTimer(selected: nil)
+            return
+        }
+        let candidates = nowPlayingCandidates()
         let selected = candidates.first(where: { $0.id == activeID })
             ?? candidates.max(by: { $0.lastActiveSeq < $1.lastActiveSeq })
         let next = selected.map { tab in
-            NowPlayingItem(id: tab.id, title: (tab.data["customTitle"] as? String)
-                           ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
-                           paused: tab.mediaSuspendedByStrip, muted: tab.data["isMuted"] as? Bool == true)
+            let tabURL = tab.web?.url?.absoluteString ?? (tab.data["url"] as? String) ?? ""
+            let resolvedFavicon = localFavicon(
+                tab.data["favicon"] as? String,
+                url: tabURL,
+                in: tab.data["spaceId"] as? String,
+                web: tab.web
+            )
+            return NowPlayingItem(
+                id: tab.id,
+                title: (tab.data["customTitle"] as? String)
+                    ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
+                url: tabURL,
+                favicon: resolvedFavicon,
+                paused: tab.mediaSuspendedByStrip,
+                muted: tab.data["isMuted"] as? Bool == true,
+                progress: showProgress ? tab.mediaProgress : nil
+            )
         }
         if browserState.nowPlaying != next { browserState.nowPlaying = next }
+        updateNowPlayingProgressTimer(selected: selected)
+    }
+
+    private func updateNowPlayingProgressTimer(selected: Tab?) {
+        let showProgress = config["nowPlayingShowProgress"] as? Bool ?? true
+        guard let selected, !selected.mediaSuspendedByStrip, showProgress else {
+            nowPlayingProgressTimer?.invalidate()
+            nowPlayingProgressTimer = nil
+            nowPlayingProgressInFlight = false
+            return
+        }
+        if selected.mediaProgress == nil {
+            sampleNowPlayingProgress()
+        }
+        guard nowPlayingProgressTimer == nil else { return }
+        nowPlayingProgressTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.sampleNowPlayingProgress()
+            }
+        }
+        nowPlayingProgressTimer?.tolerance = 0.25
+    }
+
+    private func sampleNowPlayingProgress() {
+        let showProgress = config["nowPlayingShowProgress"] as? Bool ?? true
+        guard showProgress,
+              !nowPlayingProgressInFlight,
+              let id = browserState.nowPlaying?.id,
+              let tab = tabs.first(where: { $0.id == id }),
+              !tab.mediaSuspendedByStrip,
+              let web = tab.web,
+              tab.localPDF == nil else { return }
+        let generation = tab.navigationGeneration
+        nowPlayingProgressInFlight = true
+        Task { @MainActor [weak self, weak tab, weak web] in
+            defer { self?.nowPlayingProgressInFlight = false }
+            guard let self, let tab, let web, tab.web === web else { return }
+            let raw = try? await web.callAsyncJavaScript(
+                TabAudio.progressScript,
+                arguments: [:],
+                in: nil,
+                contentWorld: TabAudio.world
+            )
+            guard tab.navigationGeneration == generation,
+                  self.browserState.nowPlaying?.id == tab.id,
+                  !tab.mediaSuspendedByStrip else { return }
+            let nextProgress = (raw as? NSNumber).map { max(0.0, min(1.0, $0.doubleValue)) }
+            if tab.mediaProgress != nextProgress {
+                tab.mediaProgress = nextProgress
+                self.syncNowPlaying()
+            }
+        }
     }
 
     private func toggleNowPlaying(_ id: String) {
@@ -25559,5 +25735,41 @@ extension VerticalController {
         tab.mediaSuspendedByStrip.toggle()
         web.setAllMediaPlaybackSuspended(tab.mediaSuspendedByStrip, completionHandler: nil)
         syncNowPlaying()
+    }
+
+    private func dismissNowPlaying(_ id: String) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        tab.nowPlayingDismissed = true
+        syncNowPlaying()
+    }
+
+    private func stepNowPlaying(_ id: String, direction: Int) {
+        let candidates = nowPlayingCandidates()
+        guard !candidates.isEmpty else { return }
+        if candidates.count >= 2 {
+            let currentIndex = candidates.firstIndex(where: { $0.id == id }) ?? 0
+            let nextIndex = (currentIndex + direction + candidates.count) % candidates.count
+            activate(candidates[nextIndex])
+            syncNowPlaying()
+            return
+        }
+        guard let tab = candidates.first, tab.id == id, let web = tab.web, tab.localPDF == nil else { return }
+        let delta: Double = direction < 0 ? -10 : 10
+        let generation = tab.navigationGeneration
+        Task { @MainActor [weak self, weak tab, weak web] in
+            guard let self, let tab, let web, tab.web === web else { return }
+            let raw = try? await web.callAsyncJavaScript(
+                TabAudio.seekScript,
+                arguments: ["delta": delta],
+                in: nil,
+                contentWorld: TabAudio.world
+            )
+            guard tab.navigationGeneration == generation,
+                  self.browserState.nowPlaying?.id == tab.id else { return }
+            if let number = raw as? NSNumber {
+                tab.mediaProgress = max(0.0, min(1.0, number.doubleValue))
+                self.syncNowPlaying()
+            }
+        }
     }
 }
