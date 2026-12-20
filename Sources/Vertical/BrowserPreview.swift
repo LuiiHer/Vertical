@@ -204,10 +204,10 @@ final class VerticalWebView: WKWebView {
             imgItems.append(makePageItem(tr("Abrir imagen en una pestaña nueva"), action: .openImageNewTab(imageURL), id: "VerticalMenuOpenImageNewTab"))
             imgItems.append(makePageItem(tr("Abrir imagen en segundo plano"), action: .openImageBackground(imageURL), id: "VerticalMenuOpenImageBackground"))
             imgItems.append(makePageItem(tr("Abrir imagen en una ventana nueva"), action: .openImageNewWindow(imageURL), id: "VerticalMenuOpenImageNewWindow"))
-            if imageURL.scheme?.lowercased().hasPrefix("http") == true {
+            if SecuritySanitizers.isContextImageDownloadURL(imageURL) {
                 imgItems.append(makePageItem(tr("Descargar imagen"), action: .downloadImage(imageURL), id: "VerticalMenuDownloadImage"))
+                imgItems.append(makePageItem(tr("Guardar imagen como…"), action: .saveImageAs(imageURL), id: "VerticalMenuSaveImageAs"))
             }
-            imgItems.append(makePageItem(tr("Guardar imagen como…"), action: .saveImageAs(imageURL), id: "VerticalMenuSaveImageAs"))
             imgItems.append(makePageItem(tr("Copiar dirección de la imagen"), action: .copyImageURL(imageURL), id: "VerticalMenuCopyImageURL"))
             if imageURL.scheme?.lowercased().hasPrefix("http") == true {
                 imgItems.append(makePageItem(tr("Usar imagen como fondo de escritorio…"), action: .setDesktopWallpaper(imageURL), id: "VerticalMenuSetWallpaper"))

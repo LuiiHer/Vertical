@@ -733,6 +733,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var pendingDownloadWebViews: Set<WKWebView> = []
     private var downloadResumeData: [String: Data] = [:]
     private var downloadOriginalURLs: [String: URL] = [:]
+    private enum ImageDownloadDestination {
+        case downloads
+        case saveAs
+    }
     private struct DownloadMetrics {
         var lastSampleTime: TimeInterval
         var lastSampleBytes: Int64
@@ -741,6 +745,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         var lastTotalBytes: Int64
         var acceptsRanges: Bool?
         var usesPrivateStore: Bool
+        var imageDestination: ImageDownloadDestination? = nil
     }
     private var downloadMetrics: [String: DownloadMetrics] = [:]
     private var resumingDownloadIDs = Set<String>()
@@ -10825,11 +10830,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
         }
 
-        // Start local ephemeral HTTP fixture server
+        guard profile.isQA, let qaDownloadsDir = profile.root?.appendingPathComponent("Downloads", isDirectory: true) else {
+            check(false, "An isolated QA Downloads directory is required")
+            fputs("[QA_COMPAT_DL_SUMMARY] passed=0 failed=1\n", stderr)
+            NSApp.terminate(nil)
+            return
+        }
+
+        let pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
         let port = Int.random(in: 41000...48000)
         let serverScript = """
         import http.server, json, base64, sys
-        PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        PNG = base64.b64decode("\(pngBase64)")
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *args): pass
             def do_GET(self):
@@ -10840,13 +10852,26 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
+                elif self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/attach.png")
+                    self.end_headers()
                 elif self.path == "/attach.png":
+                    if "download_fixture=1" not in self.headers.get("Cookie", ""):
+                        self.send_error(403)
+                        return
                     self.send_response(200)
                     self.send_header("Content-Type", "image/png")
-                    self.send_header("Content-Disposition", 'attachment; filename="attached-image.png"')
+                    self.send_header("Content-Disposition", 'attachment; filename="attached:image"')
                     self.send_header("Content-Length", str(len(PNG)))
                     self.end_headers()
                     self.wfile.write(PNG)
+                elif self.path == "/empty":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Disposition", 'attachment; filename="empty.png"')
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                 elif self.path == "/popup-attach.png":
                     self.send_response(200)
                     self.send_header("Content-Type", "image/png")
@@ -10857,20 +10882,30 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 else:
                     html = '''<!doctype html><html><body>
                     <button id="blobBtn">Blob</button>
-                    <a id="dataLink" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" download="data-image.png">Data</a>
-                    <a id="attachLink" href="/attach.png">Attach</a>
+                    <a id="dataLink" href="data:image/png;base64,\(pngBase64)" download="data-image.png">Data</a>
+                    <a id="attachLink" href="/redirect">Attach</a>
+                    <a id="emptyLink" href="/empty">Empty</a>
+                    <iframe id="exportFrame" srcdoc="<body></body>"></iframe>
                     <a id="popupLink" href="/popup-attach.png" target="_blank" download="popup-image.png">Popup</a>
                     <script>
+                    const frame = document.getElementById('exportFrame');
+                    frame.onload = () => {
+                        const link = frame.contentDocument.createElement('a');
+                        const png = Uint8Array.from(atob("\(pngBase64)"), c => c.charCodeAt(0));
+                        link.href = frame.contentWindow.URL.createObjectURL(new Blob([png], {type: 'image/png'}));
+                        link.download = 'frame-image.png';
+                        frame.contentDocument.body.appendChild(link);
+                    };
                     document.getElementById('blobBtn').onclick = () => {
-                        const b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+                        const b64 = "\(pngBase64)";
                         const bin = atob(b64);
                         const arr = new Uint8Array(bin.length);
                         for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
                         const blob = new Blob([arr], {type: "image/png"});
-                        const url = URL.createObjectURL(blob);
+                        const url = window.fixtureBlobURL = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = "chatgpt-blob.png";
+                        a.download = "gemini-blob.png";
                         document.body.appendChild(a);
                         a.click();
                         a.remove();
@@ -10878,6 +10913,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     </script></body></html>'''.encode()
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Set-Cookie", "download_fixture=1; SameSite=Lax; Path=/")
                     self.send_header("Content-Length", str(len(html)))
                     self.end_headers()
                     self.wfile.write(html)
@@ -10891,7 +10927,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         server.arguments = [scriptURL.path]
         try? server.run()
         defer {
-            server.terminate()
+            if server.isRunning { server.terminate() }
             try? FileManager.default.removeItem(at: scriptURL)
         }
         try? await Task.sleep(for: .milliseconds(550))
@@ -10930,56 +10966,94 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
 
         // --- P1: Downloads (blob:, data:, Content-Disposition, popup, collision) ---
-        let qaDownloadsDir = profile.root?.appendingPathComponent("Downloads")
-        if let qaDownloadsDir {
-            try? FileManager.default.removeItem(at: qaDownloadsDir)
-        }
         downloads.removeAll()
 
-        func waitDownloadCount(_ expected: Int) async -> Bool {
+        let expectedPNG = Data(base64Encoded: pngBase64)
+        func waitForDownload(excluding previous: Set<String>) async -> JSON? {
             for _ in 0..<50 {
+                if let item = downloads.first(where: { !previous.contains($0.key) }),
+                   let state = item.value["state"] as? String, state != "progressing",
+                   browserState.downloads.contains(where: { $0.id == item.key && $0.state == state }) {
+                    return item.value
+                }
                 try? await Task.sleep(for: .milliseconds(100))
-                let completed = downloads.values.filter { ($0["state"] as? String) == "completed" }
-                if completed.count >= expected { return true }
             }
-            return false
+            return nil
+        }
+
+        func hasSavedPNG(_ item: JSON?, named expectedName: String? = nil) -> Bool {
+            guard let expectedPNG, let item, item["state"] as? String == "completed",
+                  let path = item["savePath"] as? String, !path.isEmpty else { return false }
+            let url = URL(fileURLWithPath: path)
+            guard url.deletingLastPathComponent().standardizedFileURL.path == qaDownloadsDir.standardizedFileURL.path,
+                  expectedName == nil || url.lastPathComponent == expectedName,
+                  let size = SecuritySanitizers.nonemptyDownloadSize(at: url), size == expectedPNG.count,
+                  let bytes = try? Data(contentsOf: url) else { return false }
+            return bytes == expectedPNG && NSImage(data: bytes) != nil
         }
 
         if let web = tab.web {
-            // 1. Blob PNG download (ChatGPT-equivalent)
-            _ = try? await web.evaluateJavaScript("document.getElementById('blobBtn').click(); true")
-            let blobOK = await waitDownloadCount(1)
-            let blobRec = downloads.values.first { ($0["fileName"] as? String) == "chatgpt-blob.png" }
-            let blobPath = blobRec?["savePath"] as? String ?? ""
-            let blobBytes = (try? Data(contentsOf: URL(fileURLWithPath: blobPath))) ?? Data()
-            check(blobOK && blobRec != nil && blobBytes.count == 68 && blobBytes.starts(with: [0x89, 0x50, 0x4E, 0x47]),
-                  "P1: Blob PNG download succeeds with exact 68 PNG bytes & filename chatgpt-blob.png")
+            func click(_ expression: String) async -> JSON? {
+                let previous = Set(downloads.keys)
+                _ = try? await web.evaluateJavaScript("\(expression).click(); true")
+                return await waitForDownload(excluding: previous)
+            }
+
+            let blob = await click("document.getElementById('blobBtn')")
+            check(hasSavedPNG(blob, named: "gemini-blob.png"), "P1: Blob download completes with valid PNG bytes in QA Downloads")
             check(web.url?.host == "127.0.0.1" && tabs.contains(where: { $0.id == tab.id }),
-                  "P1: Blob download preserves originating active tab without closing or goBack")
+                  "P1: Blob download preserves originating active tab")
 
-            // 2. Data URL download
-            _ = try? await web.evaluateJavaScript("document.getElementById('dataLink').click(); true")
-            let dataOK = await waitDownloadCount(2)
-            let dataRec = downloads.values.first { ($0["fileName"] as? String) == "data-image.png" }
-            check(dataOK && dataRec != nil, "P1: data:image/png download succeeds with filename data-image.png")
+            let data = await click("document.getElementById('dataLink')")
+            check(hasSavedPNG(data, named: "data-image.png"), "P1: Data URL download completes with valid PNG bytes")
+            let framed = await click("document.getElementById('exportFrame').contentDocument.querySelector('a')")
+            check(hasSavedPNG(framed, named: "frame-image.png"), "P1: Blob download inside an iframe saves a valid PNG")
 
-            // 3. Content-Disposition: attachment on image/png (canShowMIMEType == true)
-            _ = try? await web.evaluateJavaScript("document.getElementById('attachLink').click(); true")
-            let attachOK = await waitDownloadCount(3)
-            let attachRec = downloads.values.first { ($0["fileName"] as? String) == "attached-image.png" }
-            check(attachOK && attachRec != nil, "P1: Content-Disposition: attachment image/png downloads instead of navigating")
+            let attachment = await click("document.getElementById('attachLink')")
+            let attachmentName = attachment?["fileName"] as? String
+            let safeName = ["attached_image.png", "attached-image.png"].contains(attachmentName ?? "")
+            check(safeName && hasSavedPNG(attachment, named: attachmentName),
+                  "P1: Cookie-authenticated redirect saves a valid attachment with a safe filename and PNG extension")
+            let popup = await click("document.getElementById('popupLink')")
+            check(hasSavedPNG(popup, named: "popup-image.png") && popupWindows.isEmpty,
+                  "P1: Popup download saves a valid PNG without an orphan window")
+            let collision = await click("document.getElementById('attachLink')")
+            let collisionName = attachmentName.map { ($0 as NSString).deletingPathExtension + " (2).png" }
+            check(safeName && hasSavedPNG(collision, named: collisionName) && hasSavedPNG(attachment, named: attachmentName),
+                  "P1: Filename collision saves a new PNG and preserves the original")
 
-            // 4. target="_blank" popup download
-            _ = try? await web.evaluateJavaScript("document.getElementById('popupLink').click(); true")
-            let popupOK = await waitDownloadCount(4)
-            let popupRec = downloads.values.first { ($0["fileName"] as? String) == "popup-image.png" }
-            check(popupOK && popupRec != nil && popupWindows.isEmpty, "P1: target=_blank download succeeds without leaving orphan popup window")
-
-            // 5. Collision safety
-            _ = try? await web.evaluateJavaScript("document.getElementById('attachLink').click(); true")
-            let collisionOK = await waitDownloadCount(5)
-            let collisionRec = downloads.values.first { ($0["fileName"] as? String) == "attached-image (2).png" }
-            check(collisionOK && collisionRec != nil, "P1: Filename collision safely produces attached-image (2).png")
+            let contextSources = [
+                ("blob", "window.fixtureBlobURL"),
+                ("data", "document.getElementById('dataLink').href"),
+                ("HTTP", "new URL('/redirect', location.href).href")
+            ]
+            for (scheme, expression) in contextSources {
+                guard let value = (try? await web.evaluateJavaScript(expression)) as? String,
+                      let url = URL(string: value) else {
+                    check(false, "P1: Fixture provides the \(scheme) context image")
+                    continue
+                }
+                guard let contextWeb = web as? VerticalWebView,
+                      let event = NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [],
+                                                     timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                     eventNumber: 0, clickCount: 1, pressure: 1) else {
+                    check(false, "P1: Fixture opens the \(scheme) image menu")
+                    continue
+                }
+                for (identifier, action) in [("VerticalMenuDownloadImage", "Download Image"), ("VerticalMenuSaveImageAs", "Save Image As")] {
+                    let menu = NSMenu()
+                    contextWeb.contextSnapshot = WebContextSnapshot(imageURL: url, updatedAt: Date())
+                    contextWeb.willOpenMenu(menu, with: event)
+                    let previous = Set(downloads.keys)
+                    guard let menuItem = menu.items.first(where: { $0.identifier?.rawValue == identifier }),
+                          let selector = menuItem.action, NSApp.sendAction(selector, to: menuItem.target, from: menuItem) else {
+                        check(false, "P1: \(action) is available for \(scheme) images")
+                        continue
+                    }
+                    let item = await waitForDownload(excluding: previous)
+                    check(hasSavedPNG(item), "P1: \(action) saves a valid \(scheme) PNG")
+                }
+            }
         }
 
         // --- P2: Clear con favicons rail download indicator & anchored popover ---
@@ -11000,10 +11074,39 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                       context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
                                       isARepeat: false, keyCode: 53) {
-            NSApp.sendEvent(esc)
+            NSApp.postEvent(esc, atStart: true)
         }
         try? await Task.sleep(for: .milliseconds(150))
         check(!downloadsPopover.isShown && !browserState.isDownloadsPopoverOpen, "P2: Esc closes DownloadsPopover")
+
+        if let web = tab.web {
+            let previous = Set(downloads.keys)
+            _ = try? await web.evaluateJavaScript("document.getElementById('emptyLink').click(); true")
+            let empty = await waitForDownload(excluding: previous)
+            check(empty?["state"] as? String == "interrupted" &&
+                  empty?["errorMessage"] as? String == tr("The downloaded file is missing or empty.") &&
+                  browserState.downloadIndicatorState == .failed,
+                  "P1: A zero-byte transfer reports a failed download")
+
+            let backup = qaDownloadsDir.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.moveItem(at: qaDownloadsDir, to: backup)
+                defer {
+                    try? FileManager.default.removeItem(at: qaDownloadsDir)
+                    try? FileManager.default.moveItem(at: backup, to: qaDownloadsDir)
+                }
+                try Data([0]).write(to: qaDownloadsDir, options: .withoutOverwriting)
+                let previous = Set(downloads.keys)
+                _ = try? await web.evaluateJavaScript("document.getElementById('dataLink').click(); true")
+                let blocked = await waitForDownload(excluding: previous)
+                check(blocked?["state"] as? String == "interrupted" &&
+                      blocked?["errorMessage"] as? String == tr("Could not prepare the download folder.") &&
+                      browserState.downloadIndicatorState == .failed,
+                      "P1: A blocked Downloads directory reports a write error")
+            } catch {
+                check(false, "P1: Could not prepare the blocked Downloads fixture")
+            }
+        }
 
         fputs("[QA_COMPAT_DL_SUMMARY] passed=\(passed) failed=\(failed)\n", stderr)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -18328,9 +18431,6 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if popupWindows[webView] != nil, raw == "about:blank" || raw.isEmpty {
             decisionHandler(.allow); return
         }
-        if action.targetFrame?.isMainFrame == false, ["about", "blob", "data"].contains(action.request.url?.scheme?.lowercased() ?? "") {
-            decisionHandler(.allow); return
-        }
         if #available(macOS 15.4, *),
            !privateBrowsing,
            let reqURL = action.request.url,
@@ -18353,6 +18453,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             decisionHandler(.download)
             return
+        }
+        if action.targetFrame?.isMainFrame == false, ["about", "blob", "data"].contains(scheme) {
+            decisionHandler(.allow); return
         }
         guard let url = externalURL(raw) else { decisionHandler(.cancel); return }
         if action.navigationType == .linkActivated,
@@ -18996,7 +19099,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         in sourceWindow: NSWindow?,
         from webView: WKWebView? = nil,
         existingID: String? = nil,
-        isResuming: Bool = false
+        isResuming: Bool = false,
+        imageDestination: ImageDownloadDestination? = nil
     ) {
         let id = existingID ?? UUID().uuidString
         downloadIDs[ObjectIdentifier(download)] = id
@@ -19050,7 +19154,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             lastFlushTime: 0,
             lastTotalBytes: existingTotal,
             acceptsRanges: downloadMetrics[id]?.acceptsRanges,
-            usesPrivateStore: usesPrivateStore
+            usesPrivateStore: usesPrivateStore,
+            imageDestination: imageDestination ?? downloadMetrics[id]?.imageDestination
         )
         download.delegate = self
         persist()
@@ -19157,12 +19262,18 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 return
             }
         }
-        let name = SecuritySanitizers.sanitizedDownloadFilename(suggestedFilename, fallback: tr("Descarga"))
+        let imageDestination = downloadMetrics[id]?.imageDestination
+        var name = SecuritySanitizers.sanitizedDownloadFilename(suggestedFilename, fallback: tr("Descarga"))
+        if (name as NSString).pathExtension.isEmpty,
+           let mime = response.mimeType?.lowercased(), mime.hasPrefix("image/"),
+           let ext = UTType(mimeType: mime)?.preferredFilenameExtension {
+            name += "." + ext
+        }
         let setDestination: (URL?) -> Void = { [weak self] selected in
             guard let self, self.downloads[id]?["state"] as? String == "progressing",
                   let selected else {
+                self?.finish(download, "cancelled")
                 completionHandler(nil)
-                if let self { self.finish(download, "cancelled") }
                 return
             }
             let path = self.availableDestination(selected, except: id)
@@ -19172,32 +19283,38 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             self.persist()
             completionHandler(path)
         }
+        func saveAutomatically(in directory: URL?) {
+            do {
+                guard let directory else { throw CocoaError(.fileNoSuchFile) }
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                setDestination(directory.appendingPathComponent(name))
+            } catch {
+                failDownload(download, id: id, message: tr("Could not prepare the download folder."))
+                completionHandler(nil)
+            }
+        }
         if let fixture = privacyQA, response.url?.host == fixture.site.host, response.url?.port == fixture.site.port {
-            setDestination(fixture.downloads.appendingPathComponent(name))
+            saveAutomatically(in: fixture.downloads)
             return
         }
         if profile.isQA {
-            guard let directory = profile.root?.appendingPathComponent("Downloads") else { setDestination(nil); return }
-            do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
-            catch { setDestination(nil); return }
-            setDestination(directory.appendingPathComponent(name))
+            saveAutomatically(in: profile.root?.appendingPathComponent("Downloads", isDirectory: true))
             return
         }
         let defaultDownloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         let configuredDir: URL? = {
-            guard let raw = config["downloadsDirectory"] as? String, !raw.isEmpty,
-                  SecuritySanitizers.isSafeDirectoryPath(raw) else { return defaultDownloadsDir }
+            guard let raw = config["downloadsDirectory"] as? String, !raw.isEmpty else { return defaultDownloadsDir }
+            guard SecuritySanitizers.isSafeDirectoryPath(raw) else { return nil }
             return URL(fileURLWithPath: raw, isDirectory: true)
         }()
         let askWhereToSave = config["askWhereToSave"] as? Bool ?? true
-        if !askWhereToSave, let targetDir = configuredDir {
-            try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
-            setDestination(targetDir.appendingPathComponent(name))
+        if imageDestination == .downloads || (imageDestination == nil && !askWhereToSave) {
+            saveAutomatically(in: configuredDir)
             return
         }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
-        panel.directoryURL = configuredDir
+        panel.directoryURL = configuredDir ?? defaultDownloadsDir
         let sourceWindow = downloadWindows[id] ?? window!
         panel.beginSheetModal(for: sourceWindow) { response in
             setDestination(response == .OK ? panel.url : nil)
@@ -19213,14 +19330,32 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let suffix = requested.pathExtension
         var candidate = requested
         var counter = 2
-        while reserved.contains(candidate.path) || FileManager.default.fileExists(atPath: candidate.path) {
+        while reserved.contains(candidate.path) || SecuritySanitizers.downloadDestinationExists(candidate) {
             candidate = folder.appendingPathComponent("\(base) (\(counter))" + (suffix.isEmpty ? "" : ".\(suffix)"))
             counter += 1
         }
         return candidate
     }
 
-    func downloadDidFinish(_ download: WKDownload) { finish(download, "completed") }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let id = downloadIDs[ObjectIdentifier(download)] else { return }
+        guard let path = downloads[id]?["savePath"] as? String, !path.isEmpty,
+              let size = SecuritySanitizers.nonemptyDownloadSize(at: URL(fileURLWithPath: path)) else {
+            failDownload(download, id: id, message: tr("The downloaded file is missing or empty."))
+            return
+        }
+        downloads[id]?["receivedBytes"] = size
+        downloads[id]?["totalBytes"] = size
+        finish(download, "completed")
+    }
+
+    private func failDownload(_ download: WKDownload, id: String, message: String) {
+        downloadResumeData.removeValue(forKey: id)
+        downloads[id]?["canResume"] = false
+        downloads[id]?["canRetry"] = downloadOriginalURLs[id].flatMap(SecuritySanitizers.validatedHTTPURL) != nil
+        downloads[id]?["errorMessage"] = message
+        finish(download, "interrupted")
+    }
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let id = downloadIDs[ObjectIdentifier(download)] {
             if pausingDownloadIDs.contains(id) { return }
@@ -19249,12 +19384,6 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if downloads[id]?["state"] as? String != "cancelled" { downloads[id]?["state"] = state }
         let finalState = downloads[id]?["state"] as? String ?? state
         if finalState == "completed" {
-            if download.progress.completedUnitCount > 0 {
-                downloads[id]?["receivedBytes"] = download.progress.completedUnitCount
-            }
-            if download.progress.totalUnitCount > 0 {
-                downloads[id]?["totalBytes"] = download.progress.totalUnitCount
-            }
             downloads[id]?["progress"] = 100
             downloadResumeData.removeValue(forKey: id)
             downloadMetrics.removeValue(forKey: id)
@@ -24870,27 +24999,9 @@ extension VerticalController {
                 openLinkInNewWindow(safeURL, privateBrowsing: false)
             }
         case .downloadImage(let url):
-            guard let web = webView ?? active?.web else { return }
-            let scheme = url.scheme?.lowercased() ?? ""
-            guard SecuritySanitizers.validatedHTTPURL(url) != nil || ["blob", "data"].contains(scheme) else { return }
-            web.startDownload(using: URLRequest(url: url)) { [weak self, weak web] download in
-                guard let self else { download.cancel(nil); return }
-                self.track(download, in: self.window, from: web)
-            }
+            startContextImageDownload(url, from: webView, destination: .downloads)
         case .saveImageAs(let url):
-            let proposed = SecuritySanitizers.sanitizedDownloadFilename(url.lastPathComponent, fallback: "image.png")
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = proposed
-            panel.beginSheetModal(for: window) { [weak self] response in
-                guard let self, response == .OK, let dest = panel.url else { return }
-                Self.fetchValidatedContextImage(from: url) { data, _ in
-                    guard let data else { return }
-                    try? data.write(to: dest, options: .atomic)
-                    Task { @MainActor in
-                        self.showToast(tr("Imagen guardada"), icon: "checkmark")
-                    }
-                }
-            }
+            startContextImageDownload(url, from: webView, destination: .saveAs)
         case .copyImageURL(let url):
             let pb = NSPasteboard.general
             pb.clearContents()
@@ -24933,6 +25044,15 @@ extension VerticalController {
             }
         case .togglePictureInPicture:
             togglePictureInPictureAction()
+        }
+    }
+
+    private func startContextImageDownload(_ url: URL, from webView: WKWebView?, destination: ImageDownloadDestination) {
+        guard let web = webView ?? active?.web,
+              SecuritySanitizers.isContextImageDownloadURL(url) else { return }
+        web.startDownload(using: URLRequest(url: url)) { [weak self] download in
+            guard let self else { download.cancel(nil); return }
+            self.track(download, in: web.window, from: web, imageDestination: destination)
         }
     }
 

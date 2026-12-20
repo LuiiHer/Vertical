@@ -1141,3 +1141,5 @@
 "Compact" = "Compacto";
 "Show mute button" = "Mostrar botón de silencio";
 "Show progress line" = "Mostrar línea de progreso";
+"Could not prepare the download folder." = "No se pudo preparar la carpeta de descargas.";
+"The downloaded file is missing or empty." = "El archivo descargado no existe o está vacío.";
