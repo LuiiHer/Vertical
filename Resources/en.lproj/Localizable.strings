@@ -1147,3 +1147,32 @@
 "Show progress line" = "Show progress line";
 "Could not prepare the download folder." = "Could not prepare the download folder.";
 "The downloaded file is missing or empty." = "The downloaded file is missing or empty.";
+
+/* Quick Search */
+"Búsqueda rápida" = "Quick Search";
+"Buscar con %@" = "Search with %@";
+"Búsqueda rápida: %@" = "Quick Search: %@";
+"Presiona Escape para quitar el atajo." = "Press Escape to remove the shortcut.";
+"Escribe una palabra clave en la barra de comandos y presiona Tab." = "Type a keyword in the Command Bar and press Tab.";
+"Atajos integrados" = "Built-in shortcuts";
+"Atajos personalizados" = "Custom shortcuts";
+"Los cambios solo se guardan mientras esta ventana privada esté abierta." = "Changes last until this private window closes.";
+"Editar %@" = "Edit %@";
+"Eliminar %@" = "Delete %@";
+"Palabra clave" = "Keyword";
+"Plantilla de URL" = "URL template";
+"Usa una palabra clave única y una URL HTTPS con {query}." = "Use a unique keyword and an HTTPS URL containing {query}.";
+"Búsqueda" = "Search";
+"Motor de búsqueda y atajos de la barra de comandos." = "Search engine and Command Bar shortcuts.";
+"Búsqueda rápida con Tab" = "Quick Search with Tab";
+"Atajos con !bang" = "!bang shortcuts";
+"Escribe una palabra clave como gpt o yt y pulsa Tab." = "Type a keyword like gpt or yt and press Tab.";
+"Catálogo no disponible" = "Catalog unavailable";
+"Cargando catálogo…" = "Loading catalog…";
+"Buscar por palabra clave, nombre o dominio" = "Find by keyword, name, or domain";
+"No se encontraron atajos" = "No shortcuts found";
+"Personalizar" = "Customize";
+"Personalizar %@" = "Customize %@";
+"Usa una URL HTTPS con {query} o %@." = "Use an HTTPS URL with {query} or %@.";
+"Qué abre Vertical al iniciar." = "What Vertical opens at startup.";
+"%@ atajos · %@ palabras clave" = "%@ shortcuts · %@ keywords";

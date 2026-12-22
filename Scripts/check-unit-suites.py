@@ -25,6 +25,11 @@ def main():
                 [SOURCE / "AppearanceSchedule.swift", TESTS / "AppearanceModeChecks.swift"],
             ),
             (
+                "QuickSearchChecks",
+                [SOURCE / "QuickSearch.swift", SOURCE / "QuickSearchCatalog.swift",
+                 SOURCE / "SiteIdentity.swift", TESTS / "QuickSearchChecks.swift"],
+            ),
+            (
                 "SiteTweaksChecks",
                 [SOURCE / "SiteTweaks.swift", TESTS / "SiteTweaksChecks.swift"],
             ),
@@ -64,7 +69,8 @@ def main():
                 ["swiftc", "-swift-version", "5", *[str(path) for path in files], "-o", str(binary)],
                 check=True,
             )
-            subprocess.run([str(binary)], check=True, timeout=25)
+            arguments = [str(ROOT / "Resources/QuickSearchCatalog.json")] if name == "QuickSearchChecks" else []
+            subprocess.run([str(binary), *arguments], check=True, timeout=25)
 
 
 if __name__ == "__main__":

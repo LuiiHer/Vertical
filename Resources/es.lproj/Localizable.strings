@@ -1147,3 +1147,32 @@
 "Show progress line" = "Mostrar línea de progreso";
 "Could not prepare the download folder." = "No se pudo preparar la carpeta de descargas.";
 "The downloaded file is missing or empty." = "El archivo descargado no existe o está vacío.";
+
+/* Quick Search */
+"Búsqueda rápida" = "Búsqueda rápida";
+"Buscar con %@" = "Buscar con %@";
+"Búsqueda rápida: %@" = "Búsqueda rápida: %@";
+"Presiona Escape para quitar el atajo." = "Presiona Escape para quitar el atajo.";
+"Escribe una palabra clave en la barra de comandos y presiona Tab." = "Escribe una palabra clave en la barra de comandos y presiona Tab.";
+"Atajos integrados" = "Atajos integrados";
+"Atajos personalizados" = "Atajos personalizados";
+"Los cambios solo se guardan mientras esta ventana privada esté abierta." = "Los cambios solo se guardan mientras esta ventana privada esté abierta.";
+"Editar %@" = "Editar %@";
+"Eliminar %@" = "Eliminar %@";
+"Palabra clave" = "Palabra clave";
+"Plantilla de URL" = "Plantilla de URL";
+"Usa una palabra clave única y una URL HTTPS con {query}." = "Usa una palabra clave única y una URL HTTPS con {query}.";
+"Búsqueda" = "Búsqueda";
+"Motor de búsqueda y atajos de la barra de comandos." = "Motor de búsqueda y atajos de la barra de comandos.";
+"Búsqueda rápida con Tab" = "Búsqueda rápida con Tab";
+"Atajos con !bang" = "Atajos con !bang";
+"Escribe una palabra clave como gpt o yt y pulsa Tab." = "Escribe una palabra clave como gpt o yt y pulsa Tab.";
+"Catálogo no disponible" = "Catálogo no disponible";
+"Cargando catálogo…" = "Cargando catálogo…";
+"Buscar por palabra clave, nombre o dominio" = "Buscar por palabra clave, nombre o dominio";
+"No se encontraron atajos" = "No se encontraron atajos";
+"Personalizar" = "Personalizar";
+"Personalizar %@" = "Personalizar %@";
+"Usa una URL HTTPS con {query} o %@." = "Usa una URL HTTPS con {query} o %@.";
+"Qué abre Vertical al iniciar." = "Qué abre Vertical al iniciar.";
+"%@ atajos · %@ palabras clave" = "%@ atajos · %@ palabras clave";

@@ -103,3 +103,9 @@ Do not assume third-party or legacy assets are GPL-licensed. Remove excluded ass
 Vertical is an independent project and is not officially affiliated with Apple, Search, Vane, or uBlock Origin Lite.
 
 This inventory remains subject to completion of the public release provenance audit.
+
+## Helium and Kagi bang catalog
+
+Vertical bundles a sanitized snapshot of the [Helium bang catalog](https://github.com/imputnet/helium-services/blob/84366baaff06c185e0ae62787a48e4a75b3e9b32/svc/bangs/bangs.json), derived upstream from the [Kagi bang catalog](https://github.com/kagisearch/bangs). The catalog file is MIT-licensed by Kagi Search and imput. Its notice is included in [Resources/QuickSearchCatalog-LICENSE.txt](Resources/QuickSearchCatalog-LICENSE.txt).
+
+Vertical retains names, aliases and HTTPS templates. It normalizes placeholders and encodes every query as a URL component.

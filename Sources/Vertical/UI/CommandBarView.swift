@@ -24,7 +24,14 @@ struct CommandBarView: View {
     }
 
     private var historyQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.activeQuickSearch == nil ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    private var catalog: QuickSearchCatalog { state.quickSearchCatalog ?? .featured }
+
+    private var quickSearchParts: (keyword: String, query: String)? {
+        guard state.quickSearchEnabled, state.activeQuickSearch == nil else { return nil }
+        return QuickSearchShortcut.commandParts(query)
     }
 
     init(
@@ -231,6 +238,7 @@ struct CommandBarView: View {
     }
 
     private func filteredCommands() -> [CommandItem] {
+        guard state.activeQuickSearch == nil else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidates = allCandidates
         guard !trimmed.isEmpty else {
@@ -252,7 +260,18 @@ struct CommandBarView: View {
             }
             .prefix(13)
             .map(\.0)
-        return ranked.contains { $0.id == typed.id } ? ranked : ranked + [typed]
+        let results = ranked.contains { $0.id == typed.id } ? ranked : ranked + [typed]
+        var suggestions: [CommandItem] = []
+        if let parts = quickSearchParts {
+            suggestions = catalog.suggestions(parts.keyword, custom: state.customQuickSearchShortcuts).map { match in
+                CommandItem(id: "quick-search-\(match.shortcut.id)", title: match.shortcut.name,
+                            subtitle: match.keyword, icon: "magnifyingglass",
+                            category: tr("Búsqueda rápida"),
+                            shortcut: match.keyword == parts.keyword ? "⇥" : nil,
+                            destination: .quickSearchSuggestion(match.shortcut))
+            }
+        }
+        return suggestions + results
     }
 
     private func urlMatch(_ item: CommandItem, input: String, typedURL: URLComponents?) -> Int? {
@@ -326,6 +345,20 @@ struct CommandBarView: View {
             .modifier(NewTabGlassArrival(entrance: newTabEntrance))
             .padding(.horizontal, inNewTab ? 0 : 24)
         }
+        .onChange(of: isFieldFocused, initial: true) { _, focused in
+            state.commandBarFieldFocused = focused
+        }
+        .onDisappear {
+            state.activeQuickSearch = nil
+            state.commandBarFieldFocused = false
+        }
+        .onChange(of: state.quickSearchEnabled) { _, enabled in
+            if !enabled { state.activeQuickSearch = nil }
+        }
+        .task(id: isFieldFocused) {
+            guard isFieldFocused, state.quickSearchCatalog == nil else { return }
+            state.quickSearchCatalog = await BundledQuickSearchCatalog.load()
+        }
         .task(id: historyQuery) { [input = historyQuery] in
             historyMatches = nil
             guard !state.privateBrowsing, !input.isEmpty, let search = state.searchCommandHistory else { return }
@@ -338,12 +371,29 @@ struct CommandBarView: View {
     }
 
     private func searchField(visibleResults: [CommandItem], showsResults: Bool) -> some View {
-        TextField(inNewTab ? tr("Buscar en la web o escribir una URL…")
-                  : tr("Buscar pestañas, historial, acciones o escribir una URL..."), text: $query)
+        let prompt = state.activeQuickSearch.map { tr("Buscar con %@", $0.name) }
+            ?? (inNewTab ? tr("Buscar en la web o escribir una URL…")
+                         : tr("Buscar pestañas, historial, acciones o escribir una URL..."))
+        return TextField(prompt, text: $query)
+            .accessibilityIdentifier("command-bar-query")
             .font(.system(size: inNewTab ? 18 : 14))
             .textFieldStyle(.plain)
             .focused($isFieldFocused)
-            .onExitCommand { dismissSearch() }
+            .onExitCommand {
+                if state.activeQuickSearch != nil {
+                    state.activeQuickSearch = nil
+                    query = ""
+                } else {
+                    dismissSearch()
+                }
+            }
+            .onKeyPress(.tab, phases: .down) { press in
+                guard press.modifiers.intersection([.command, .option, .shift, .control]).isEmpty,
+                      let parts = quickSearchParts,
+                      let shortcut = catalog.exact(parts.keyword, custom: state.customQuickSearchShortcuts) else { return .ignored }
+                activateQuickSearch(shortcut)
+                return .handled
+            }
             .onKeyPress(.return, phases: .down) { press in
                 guard press.modifiers.intersection([.command, .option, .shift, .control]) == .command else {
                     return .ignored
@@ -376,15 +426,19 @@ struct CommandBarView: View {
         let activePalette = effectivePalette
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
-                elasticMotion.handle(
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: inNewTab ? 20 : 15, weight: .medium))
-                        .foregroundStyle(activePalette.isPureSurface ? activePalette.secondary : .secondary)
-                        .frame(width: inNewTab ? 36 : nil, height: inNewTab ? 48 : nil)
-                        .contentShape(Rectangle())
-                        .accessibilityHidden(true),
-                    enabled: inNewTab
-                )
+                if let shortcut = state.activeQuickSearch {
+                    quickSearchPill(shortcut)
+                } else {
+                    elasticMotion.handle(
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: inNewTab ? 20 : 15, weight: .medium))
+                            .foregroundStyle(activePalette.isPureSurface ? activePalette.secondary : .secondary)
+                            .frame(width: inNewTab ? 36 : nil, height: inNewTab ? 48 : nil)
+                            .contentShape(Rectangle())
+                            .accessibilityHidden(true),
+                        enabled: inNewTab
+                    )
+                }
 
                 searchField(visibleResults: visibleResults, showsResults: showsResults)
                     .foregroundStyle(activePalette.isPureSurface ? activePalette.text : .primary)
@@ -471,6 +525,38 @@ struct CommandBarView: View {
         }
     }
 
+    private func quickSearchPill(_ shortcut: QuickSearchShortcut) -> some View {
+        let red = Double(shortcut.accent >> 16) / 255
+        let green = Double((shortcut.accent >> 8) & 255) / 255
+        let blue = Double(shortcut.accent & 255) / 255
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        let foreground: Color = luminance > 0.179 ? .black : .white
+        return Text(shortcut.name)
+            .font(.system(size: 12, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .foregroundStyle(foreground)
+            .background(Color(red: red, green: green, blue: blue), in: .capsule)
+            .overlay { Capsule().strokeBorder(effectivePalette.text.opacity(0.24)) }
+            .frame(maxWidth: 140)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel(tr("Búsqueda rápida: %@", shortcut.name))
+            .accessibilityHint(tr("Presiona Escape para quitar el atajo."))
+            .accessibilityIdentifier("quick-search-chip")
+    }
+
+    private func activateQuickSearch(_ shortcut: QuickSearchShortcut) {
+        guard let parts = quickSearchParts else { return }
+        state.activeQuickSearch = shortcut
+        query = parts.query
+        keyboardSelection = nil
+        isFieldFocused = true
+    }
+
     private func resultRow(_ item: CommandItem) -> some View {
         let isSelected = keyboardSelection?.id == item.id
         let activePalette = effectivePalette
@@ -537,9 +623,30 @@ struct CommandBarView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func submit(_ results: [CommandItem], forceNewTab: Bool) {
+    private func submit(_ results: [CommandItem], forceNewTab: Bool, waitForCatalog: Bool = true) {
         let input = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let shortcut = state.activeQuickSearch {
+            submitQuickSearch(shortcut, query: input, forceNewTab: forceNewTab)
+            return
+        }
         let selected = results.first { $0.id == keyboardSelection?.id }
+        if selected == nil, state.quickSearchBangsEnabled,
+           let bang = catalog.bang(input, custom: state.customQuickSearchShortcuts) {
+            submitQuickSearch(bang.shortcut, query: bang.query, forceNewTab: forceNewTab)
+            return
+        }
+        if waitForCatalog, selected == nil, state.quickSearchBangsEnabled, state.quickSearchCatalog == nil,
+           let parts = QuickSearchShortcut.commandParts(input), !parts.query.isEmpty,
+           parts.keyword.hasPrefix("!") || input.split(whereSeparator: \.isWhitespace).last?.hasPrefix("!") == true {
+            Task { @MainActor in
+                let catalog = await BundledQuickSearchCatalog.load()
+                guard isFieldFocused, query.trimmingCharacters(in: .whitespacesAndNewlines) == input,
+                      state.activeQuickSearch == nil else { return }
+                state.quickSearchCatalog = catalog
+                submit(results, forceNewTab: forceNewTab, waitForCatalog: false)
+            }
+            return
+        }
         let typed = CommandDestination.typedWebURL(input)
         let exact = results.first { item in
             if urlMatch(item, input: input, typedURL: typed) != nil { return true }
@@ -551,7 +658,19 @@ struct CommandBarView: View {
         if let item { choose(item, forceNewTab: forceNewTab) } else { dismissSearch() }
     }
 
+    private func submitQuickSearch(_ shortcut: QuickSearchShortcut, query: String, forceNewTab: Bool) {
+        guard let request = shortcut.request(for: query) else { return }
+        choose(CommandItem(id: "quick-search-submit", title: shortcut.name, subtitle: "",
+                           icon: "magnifyingglass", category: tr("Búsqueda rápida"),
+                           destination: .quickSearch(request)), forceNewTab: forceNewTab)
+    }
+
     private func choose(_ item: CommandItem, forceNewTab: Bool) {
+        if case .quickSearchSuggestion(let shortcut) = item.destination {
+            activateQuickSearch(shortcut)
+            return
+        }
+        state.activeQuickSearch = nil
         onSelectCommand(item, forceNewTab)
         if inNewTab { resetNewTabSearch() }
     }
@@ -562,6 +681,7 @@ struct CommandBarView: View {
     }
 
     private func resetNewTabSearch() {
+        state.activeQuickSearch = nil
         query = ""
         keyboardSelection = nil
         showInitialResults = false
