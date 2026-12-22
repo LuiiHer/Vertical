@@ -25,6 +25,10 @@ def main():
                 [SOURCE / "AppearanceSchedule.swift", TESTS / "AppearanceModeChecks.swift"],
             ),
             (
+                "QuickSearchChecks",
+                [SOURCE / "QuickSearch.swift", SOURCE / "SiteIdentity.swift", TESTS / "QuickSearchChecks.swift"],
+            ),
+            (
                 "SiteTweaksChecks",
                 [SOURCE / "SiteTweaks.swift", TESTS / "SiteTweaksChecks.swift"],
             ),

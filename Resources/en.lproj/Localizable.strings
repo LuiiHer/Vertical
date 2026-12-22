@@ -1147,3 +1147,18 @@
 "Show progress line" = "Show progress line";
 "Could not prepare the download folder." = "Could not prepare the download folder.";
 "The downloaded file is missing or empty." = "The downloaded file is missing or empty.";
+
+/* Quick Search */
+"Búsqueda rápida" = "Quick Search";
+"Buscar con %@" = "Search with %@";
+"Búsqueda rápida: %@" = "Quick Search: %@";
+"Presiona Escape para quitar el atajo." = "Press Escape to remove the shortcut.";
+"Escribe una palabra clave en la barra de comandos y presiona Tab." = "Type a keyword in the Command Bar and press Tab.";
+"Atajos integrados" = "Built-in shortcuts";
+"Atajos personalizados" = "Custom shortcuts";
+"Los cambios solo se guardan mientras esta ventana privada esté abierta." = "Changes last until this private window closes.";
+"Editar %@" = "Edit %@";
+"Eliminar %@" = "Delete %@";
+"Palabra clave" = "Keyword";
+"Plantilla de URL" = "URL template";
+"Usa una palabra clave única y una URL HTTPS con {query}." = "Use a unique keyword and an HTTPS URL containing {query}.";

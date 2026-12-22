@@ -1005,6 +1005,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             }
             config["sitePermissions"] = stored
         }
+        if !privateBrowsing, let existing = workflowWindows.first(where: { !$0.privateBrowsing }) {
+            for key in [QuickSearchShortcut.enabledKey, QuickSearchShortcut.customKey] {
+                config[key] = existing.config[key]
+            }
+        }
         historyStore?.migrateLegacyHistory(history)
         let autoClear = config["autoClearHistory"] as? String ?? "never"
         if !privateBrowsing && (autoClear == "7d" || autoClear == "30d") {
@@ -1235,6 +1240,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     preference = columns
                 } else {
                     let boolKeys = [
+                        QuickSearchShortcut.enabledKey,
                         "shieldEnabled",
                         "hoverExpand",
                         "nowPlayingEnabled",
@@ -1351,6 +1357,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 return event
             }
             if event.type == .keyDown {
+                // The AppKit field editor consumes Backspace even when there is no text to delete.
+                if event.keyCode == 51, event.window === self.window,
+                   self.browserState.commandBarFieldFocused, self.browserState.activeQuickSearch != nil,
+                   let editor = self.window.firstResponder as? NSTextView, editor.isFieldEditor, editor.string.isEmpty {
+                    self.browserState.activeQuickSearch = nil
+                    return nil
+                }
                 if event.window === self.window, self.window.attachedSheet == nil,
                    !self.isShowingOnboarding, self.handlePageCommand(event) {
                     return nil
@@ -1415,6 +1428,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                         return nil
                     }
                     if event.window === self.window && bState.isCommandBarOpen {
+                        if bState.activeQuickSearch != nil { return event }
                         self.closeCommandBar()
                         return nil
                     }
@@ -4299,6 +4313,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if !didWireBrowserStateActions {
             didWireBrowserStateActions = true
             browserState.onRequestDefaultBrowser = { [weak self] in self?.requestDefaultBrowser() }
+            browserState.onSetQuickSearchShortcuts = { [weak self] shortcuts in
+                _ = try? self?.dispatch("setConfig", [QuickSearchShortcut.customKey, shortcuts.map(\.configEntry)])
+            }
             browserState.onRefreshDefaultBrowser = { [weak self] in self?.refreshDefaultBrowserStatus() }
             wireUpdateActions()
             browserState.onMigrationAction = { [weak self] action in self?.handleMigrationAction(action) }
@@ -4386,6 +4403,12 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences["nowPlayingShowMute"] = (config["nowPlayingShowMute"] as? Bool ?? true) ? "true" : "false"
         displayedPreferences["nowPlayingShowProgress"] = (config["nowPlayingShowProgress"] as? Bool ?? true) ? "true" : "false"
         displayedPreferences[NowPlayingStyle.preference] = NowPlayingStyle.resolved(config[NowPlayingStyle.preference] as? String).rawValue
+        displayedPreferences[QuickSearchShortcut.enabledKey] = String(config[QuickSearchShortcut.enabledKey] as? Bool ?? true)
+        let customEntries = config[QuickSearchShortcut.customKey] as? [[String: String]] ?? []
+        if bState.customQuickSearchShortcuts.map(\.configEntry) != customEntries {
+            let shortcuts = QuickSearchShortcut.customShortcuts(from: customEntries)
+            if bState.customQuickSearchShortcuts != shortcuts { bState.customQuickSearchShortcuts = shortcuts }
+        }
         if bState.preferences != displayedPreferences { bState.preferences = displayedPreferences }
         if bState.tabSweep != tabWorkflows.sweep { bState.tabSweep = tabWorkflows.sweep }
         if bState.tabArchive != tabWorkflows.archive || previousSpaces != bState.spaces {
@@ -6678,6 +6701,15 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             showSiteInfo(url)
         case "setConfig":
             guard let key = text(0), let value = arg(1), validatePreference(key, value) else { throw BridgeFailure.invalid }
+            if key == QuickSearchShortcut.enabledKey || key == QuickSearchShortcut.customKey {
+                let owners = privateBrowsing ? [self] : [self] + workflowWindows.filter { $0 !== self && !$0.privateBrowsing }
+                for owner in owners {
+                    owner.config[key] = value
+                    owner.syncConfigToBrowserState()
+                }
+                if !privateBrowsing { persist() }
+                return config
+            }
             if key == AppLanguage.preference, let raw = value as? String {
                 _ = AppLanguage.current
                 UserDefaults.standard.set(raw, forKey: AppLanguage.preference)
@@ -7236,6 +7268,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                        "appIcon": ["principal", "dark", "crystalPurple", "oceanBlue", "palletePink", "whistleGreen"]]
         if let values = choices[key], let value = value as? String { return values.contains(value) }
         switch key {
+        case QuickSearchShortcut.enabledKey:
+            return value is Bool
+        case QuickSearchShortcut.customKey:
+            guard let entries = value as? [[String: String]] else { return false }
+            return QuickSearchShortcut.customShortcuts(from: entries).count == entries.count
         case "tabBadgeStyle":
             return (value as? String).map { ["glass", "site"].contains($0) } ?? false
         case AppearanceSchedule.lightKey, AppearanceSchedule.darkKey:
@@ -9261,6 +9298,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     private func closeCommandBar(restoreAddress: Bool = true) {
         guard browserState.isCommandBarOpen else { return }
         browserState.isCommandBarOpen = false
+        browserState.activeQuickSearch = nil
         if browserState.focusTarget == .commandBar { browserState.focusTarget = .none }
         let sameTab = commandPreviousTabID == activeID
         let previous = sameTab ? commandPreviousResponder : nil
@@ -9443,6 +9481,16 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             } else {
                 _ = addTab(url, space: URL(string: url).flatMap { routedSpace(for: $0) })
             }
+        case .quickSearch(let url):
+            let route = routedSpace(for: url)
+            if !forceNewTab && active?.data["url"] as? String == newTabURL && split == nil
+                && (route == nil || route == spaceID) {
+                navigateActiveTab(to: url.absoluteString)
+            } else {
+                _ = addTab(url.absoluteString, space: route)
+            }
+        case .quickSearchSuggestion:
+            break
         case .space(let id):
             selectSpace(id)
         case .action(let id):
