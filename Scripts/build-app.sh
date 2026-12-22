@@ -266,6 +266,8 @@ cp -R Resources/AppIcons Resources/NewTabLogos "$app/Contents/Resources/"
 [ -d Resources/SiteIcons ] && cp -R Resources/SiteIcons "$app/Contents/Resources/"
 cp -R Resources/en.lproj Resources/es.lproj "$app/Contents/Resources/"
 cp Resources/ContentRules.json Resources/ContentRules-LICENSE.txt "$app/Contents/Resources/"
+cp Resources/QuickSearchCatalog.json Resources/QuickSearchCatalog-LICENSE.txt "$app/Contents/Resources/"
+
 legal="$app/Contents/Resources/Legal"
 mkdir -p "$legal/licenses"
 cp LICENSE COPYRIGHT.md THIRD_PARTY_NOTICES.md "$legal/"

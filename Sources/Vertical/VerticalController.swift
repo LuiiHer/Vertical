@@ -1006,7 +1006,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             config["sitePermissions"] = stored
         }
         if !privateBrowsing, let existing = workflowWindows.first(where: { !$0.privateBrowsing }) {
-            for key in [QuickSearchShortcut.enabledKey, QuickSearchShortcut.customKey] {
+            for key in [QuickSearchShortcut.enabledKey, QuickSearchShortcut.bangsKey, QuickSearchShortcut.customKey] {
                 config[key] = existing.config[key]
             }
         }
@@ -1241,6 +1241,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 } else {
                     let boolKeys = [
                         QuickSearchShortcut.enabledKey,
+                        QuickSearchShortcut.bangsKey,
                         "shieldEnabled",
                         "hoverExpand",
                         "nowPlayingEnabled",
@@ -4404,6 +4405,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences["nowPlayingShowProgress"] = (config["nowPlayingShowProgress"] as? Bool ?? true) ? "true" : "false"
         displayedPreferences[NowPlayingStyle.preference] = NowPlayingStyle.resolved(config[NowPlayingStyle.preference] as? String).rawValue
         displayedPreferences[QuickSearchShortcut.enabledKey] = String(config[QuickSearchShortcut.enabledKey] as? Bool ?? true)
+        displayedPreferences[QuickSearchShortcut.bangsKey] = String(config[QuickSearchShortcut.bangsKey] as? Bool ?? true)
         let customEntries = config[QuickSearchShortcut.customKey] as? [[String: String]] ?? []
         if bState.customQuickSearchShortcuts.map(\.configEntry) != customEntries {
             let shortcuts = QuickSearchShortcut.customShortcuts(from: customEntries)
@@ -6701,7 +6703,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             showSiteInfo(url)
         case "setConfig":
             guard let key = text(0), let value = arg(1), validatePreference(key, value) else { throw BridgeFailure.invalid }
-            if key == QuickSearchShortcut.enabledKey || key == QuickSearchShortcut.customKey {
+            if [QuickSearchShortcut.enabledKey, QuickSearchShortcut.bangsKey, QuickSearchShortcut.customKey].contains(key) {
                 let owners = privateBrowsing ? [self] : [self] + workflowWindows.filter { $0 !== self && !$0.privateBrowsing }
                 for owner in owners {
                     owner.config[key] = value
@@ -7268,7 +7270,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                        "appIcon": ["principal", "dark", "crystalPurple", "oceanBlue", "palletePink", "whistleGreen"]]
         if let values = choices[key], let value = value as? String { return values.contains(value) }
         switch key {
-        case QuickSearchShortcut.enabledKey:
+        case QuickSearchShortcut.enabledKey, QuickSearchShortcut.bangsKey:
             return value is Bool
         case QuickSearchShortcut.customKey:
             guard let entries = value as? [[String: String]] else { return false }

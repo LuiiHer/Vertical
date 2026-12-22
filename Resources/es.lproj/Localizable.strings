@@ -1162,3 +1162,17 @@
 "Palabra clave" = "Palabra clave";
 "Plantilla de URL" = "Plantilla de URL";
 "Usa una palabra clave única y una URL HTTPS con {query}." = "Usa una palabra clave única y una URL HTTPS con {query}.";
+"Búsqueda" = "Búsqueda";
+"Motor de búsqueda y atajos de la barra de comandos." = "Motor de búsqueda y atajos de la barra de comandos.";
+"Búsqueda rápida con Tab" = "Búsqueda rápida con Tab";
+"Atajos con !bang" = "Atajos con !bang";
+"Pulsa Tab después de una palabra clave o escribe !yt antes o después de la consulta." = "Pulsa Tab después de una palabra clave o escribe !yt antes o después de la consulta.";
+"Catálogo no disponible" = "Catálogo no disponible";
+"Cargando catálogo…" = "Cargando catálogo…";
+"Buscar por palabra clave, nombre o dominio" = "Buscar por palabra clave, nombre o dominio";
+"No se encontraron atajos" = "No se encontraron atajos";
+"Personalizar" = "Personalizar";
+"Personalizar %@" = "Personalizar %@";
+"Usa una URL HTTPS con {query} o %@." = "Usa una URL HTTPS con {query} o %@.";
+"Qué abre Vertical al iniciar." = "Qué abre Vertical al iniciar.";
+"%@ atajos · %@ palabras clave" = "%@ atajos · %@ palabras clave";

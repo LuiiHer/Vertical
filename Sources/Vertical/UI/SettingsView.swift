@@ -13,6 +13,9 @@ struct SettingsView: View {
     @State private var privateFeedDraft = ""
     @State private var quickSearchDraft = QuickSearchDraft()
     @State private var showsQuickSearchEditor = false
+    @State private var catalogSearch = ""
+    @State private var catalogResults: [QuickSearchShortcut] = []
+    @State private var catalogUnavailable = false
 
     private struct QuickSearchDraft {
         var id = UUID().uuidString
@@ -152,6 +155,8 @@ struct SettingsView: View {
         switch state.settingsSection {
         case .general:
             generalSection
+        case .search:
+            searchSection
         case .appearance:
             VStack(alignment: .leading, spacing: 22) {
                 appearanceSection
@@ -194,7 +199,7 @@ struct SettingsView: View {
 
     private var generalSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            sectionHeader(title: tr("General"), subtitle: tr("Qué abre Vertical al iniciar y cómo busca en la web."))
+            sectionHeader(title: tr("General"), subtitle: tr("Qué abre Vertical al iniciar."))
             cardContainer {
                 VStack(alignment: .leading, spacing: 3) {
                     choice(tr("Idioma"), AppLanguage.preference, fallback: AppLanguage.system.rawValue,
@@ -241,22 +246,6 @@ struct SettingsView: View {
                     Text(homeInvalid ? tr("Escribe una dirección HTTP o HTTPS válida.") :
                          tr("Se usa al elegir «Abrir página de inicio». Deja el campo vacío para abrir Nueva pestaña."))
                         .font(.system(size: 12)).foregroundStyle(homeInvalid ? Color.red : Color.secondary)
-                    choice(tr("Motor de búsqueda"), "searchEngine", fallback: "google",
-                           values: [("google", "Google"), ("duckduckgo", "DuckDuckGo"), ("brave", "Brave"),
-                                    ("kagi", "Kagi"), ("bing", "Bing"), ("custom", tr("Personalizado"))])
-                    if state.preferences["searchEngine"] == "custom" {
-                        settingsRow(tr("URL de búsqueda")) {
-                            TextField("", text: Binding(
-                                get: { state.preferences["customSearchURL"] ?? "" },
-                                set: { onSetPreference("customSearchURL", $0) }
-                            ), prompt: Text(verbatim: "https://example.com/search?q={query}"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 260)
-                        }
-                        Text(tr("Usa {query} donde deba insertarse el texto buscado."))
-                            .font(.system(size: 11)).foregroundStyle(palette.secondary)
-                    }
                 }
             }
             cardContainer {
@@ -281,71 +270,154 @@ struct SettingsView: View {
         }
     }
 
-    private var quickSearchSection: some View {
-        cardContainer {
-            VStack(alignment: .leading, spacing: 8) {
-                preferenceToggle(tr("Búsqueda rápida"), key: QuickSearchShortcut.enabledKey, defaultValue: true)
-                Text(tr("Escribe una palabra clave en la barra de comandos y presiona Tab."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.secondary)
-
-                Text(tr("Atajos integrados"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.top, 5)
-                ForEach(QuickSearchShortcut.builtIns) { shortcut in
-                    quickSearchRow(shortcut)
-                }
-
-                Divider()
-                HStack {
-                    Text(tr("Atajos personalizados"))
-                        .font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Button(tr("Añadir")) {
-                        quickSearchDraft = QuickSearchDraft()
-                        showsQuickSearchEditor = true
+    private var searchSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            sectionHeader(title: tr("Búsqueda"), subtitle: tr("Motor de búsqueda y atajos de la barra de comandos."))
+            cardContainer {
+                VStack(alignment: .leading, spacing: 6) {
+                    choice(tr("Motor de búsqueda"), "searchEngine", fallback: "google",
+                           values: [("google", "Google"), ("duckduckgo", "DuckDuckGo"), ("brave", "Brave"),
+                                    ("kagi", "Kagi"), ("bing", "Bing"), ("custom", tr("Personalizado"))])
+                    if state.preferences["searchEngine"] == "custom" {
+                        settingsRow(tr("URL de búsqueda")) {
+                            TextField("", text: Binding(
+                                get: { state.preferences["customSearchURL"] ?? "" },
+                                set: { onSetPreference("customSearchURL", $0) }
+                            ), prompt: Text(verbatim: "https://example.com/search?q={query}"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 260)
+                        }
+                        Text(tr("Usa {query} donde deba insertarse el texto buscado."))
+                            .font(.system(size: 11)).foregroundStyle(palette.secondary)
                     }
                 }
-                if state.privateBrowsing {
-                    Text(tr("Los cambios solo se guardan mientras esta ventana privada esté abierta."))
+            }
+            cardContainer {
+                VStack(alignment: .leading, spacing: 6) {
+                    preferenceToggle(tr("Búsqueda rápida con Tab"), key: QuickSearchShortcut.enabledKey, defaultValue: true)
+                    preferenceToggle(tr("Atajos con !bang"), key: QuickSearchShortcut.bangsKey, defaultValue: true)
+                    Text(tr("Pulsa Tab después de una palabra clave o escribe !yt antes o después de la consulta."))
                         .font(.system(size: 12))
                         .foregroundStyle(palette.secondary)
                 }
-                ForEach(state.customQuickSearchShortcuts) { shortcut in
-                    quickSearchRow(shortcut) {
-                        Button(tr("Editar")) {
-                            quickSearchDraft = QuickSearchDraft(id: shortcut.id, name: shortcut.name,
-                                                               keyword: shortcut.keywords[0], template: shortcut.template)
+            }
+            cardContainer {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Text(tr("Atajos personalizados")).font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Button(tr("Añadir")) {
+                            quickSearchDraft = QuickSearchDraft()
                             showsQuickSearchEditor = true
                         }
-                        .accessibilityLabel(tr("Editar %@", shortcut.name))
-                        Button(tr("Eliminar"), role: .destructive) {
-                            if quickSearchDraft.id == shortcut.id { showsQuickSearchEditor = false }
-                            state.onSetQuickSearchShortcuts?(state.customQuickSearchShortcuts.filter { $0.id != shortcut.id })
+                    }
+                    if state.privateBrowsing {
+                        Text(tr("Los cambios solo se guardan mientras esta ventana privada esté abierta."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.secondary)
+                    }
+                    ForEach(state.customQuickSearchShortcuts) { shortcut in
+                        quickSearchRow(shortcut) {
+                            Button(tr("Editar")) { editQuickSearch(shortcut, keyword: shortcut.keywords[0]) }
+                                .accessibilityLabel(tr("Editar %@", shortcut.name))
+                            Button(tr("Eliminar"), role: .destructive) {
+                                state.onSetQuickSearchShortcuts?(state.customQuickSearchShortcuts.filter { $0.id != shortcut.id })
+                            }
+                            .accessibilityLabel(tr("Eliminar %@", shortcut.name))
                         }
-                        .accessibilityLabel(tr("Eliminar %@", shortcut.name))
                     }
                 }
-                if showsQuickSearchEditor {
-                    quickSearchEditor
+            }
+            cardContainer {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let catalog = state.quickSearchCatalog {
+                        Text(tr("%@ atajos · %@ palabras clave",
+                                catalog.shortcutCount.formatted(.number.locale(AppLanguage.locale)),
+                                catalog.keywordCount.formatted(.number.locale(AppLanguage.locale))))
+                            .font(.system(size: 13, weight: .semibold))
+                    } else {
+                        Text(catalogUnavailable ? tr("Catálogo no disponible") : tr("Cargando catálogo…"))
+                            .foregroundStyle(palette.secondary)
+                    }
+                    TextField(tr("Buscar por palabra clave, nombre o dominio"), text: $catalogSearch)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("quick-search-catalog-filter")
+                    if catalogResults.isEmpty, state.quickSearchCatalog != nil {
+                        Text(tr("No se encontraron atajos"))
+                            .foregroundStyle(palette.secondary)
+                    }
+                    LazyVStack(alignment: .leading, spacing: 9) {
+                        ForEach(catalogResults) { shortcut in
+                            quickSearchRow(shortcut) {
+                                if shortcut.keywords.count == 1 {
+                                    Button(tr("Personalizar")) { editQuickSearch(shortcut, keyword: shortcut.keywords[0]) }
+                                        .accessibilityLabel(tr("Personalizar %@", shortcut.name))
+                                } else {
+                                    Menu(tr("Personalizar")) {
+                                        ForEach(shortcut.keywords, id: \.self) { keyword in
+                                            Button(keyword) { editQuickSearch(shortcut, keyword: keyword) }
+                                        }
+                                    }
+                                    .fixedSize()
+                                    .accessibilityLabel(tr("Personalizar %@", shortcut.name))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+        .task(id: catalogSearch) { [input = catalogSearch] in
+            let catalog: QuickSearchCatalog?
+            if let loaded = state.quickSearchCatalog {
+                catalog = loaded
+            } else {
+                catalog = await BundledQuickSearchCatalog.load()
+                state.quickSearchCatalog = catalog
+            }
+            guard let catalog else {
+                catalogUnavailable = true
+                return
+            }
+            let results = await Task.detached(priority: .userInitiated) { catalog.search(input) }.value
+            guard !Task.isCancelled else { return }
+            catalogResults = results
+        }
+        .sheet(isPresented: $showsQuickSearchEditor) {
+            quickSearchEditor
+                .padding(24)
+                .frame(width: 450)
+                .background(palette.isPureSurface ? palette.canvas : Color(nsColor: .windowBackgroundColor))
+                .foregroundStyle(palette.isPureSurface ? palette.text : .primary)
+        }
     }
 
-    private func quickSearchRow(_ shortcut: QuickSearchShortcut) -> some View {
-        quickSearchRow(shortcut) { EmptyView() }
+    private func editQuickSearch(_ shortcut: QuickSearchShortcut, keyword: String) {
+        let existing = state.customQuickSearchShortcuts.first { $0.keywords[0] == keyword }
+        let source = existing ?? shortcut
+        quickSearchDraft = QuickSearchDraft(id: existing?.id ?? UUID().uuidString, name: source.name,
+                                           keyword: keyword, template: source.template)
+        showsQuickSearchEditor = true
     }
 
     private func quickSearchRow<Actions: View>(
         _ shortcut: QuickSearchShortcut, @ViewBuilder actions: () -> Actions
     ) -> some View {
         HStack {
-            Text(shortcut.name).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shortcut.name).lineLimit(1)
+                Text(shortcut.domain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.secondary)
+                    .lineLimit(1)
+            }
             Spacer()
-            Text(shortcut.keywords.joined(separator: ", "))
+            Text(shortcut.keywords.map { "!" + $0 }.joined(separator: ", "))
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(palette.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: 190, alignment: .trailing)
             actions()
         }
     }
@@ -353,9 +425,8 @@ struct SettingsView: View {
     private var quickSearchEditor: some View {
         let entry = quickSearchDraft
         let shortcut = QuickSearchShortcut.custom(id: entry.id, name: entry.name, keyword: entry.keyword, template: entry.template)
-        let otherShortcuts = QuickSearchShortcut.builtIns + state.customQuickSearchShortcuts.filter { $0.id != entry.id }
         let canSave = shortcut.map { candidate in
-            QuickSearchShortcut.match(candidate.keywords[0], in: otherShortcuts) == nil
+            !state.customQuickSearchShortcuts.contains { $0.id != entry.id && $0.keywords[0] == candidate.keywords[0] }
         } ?? false
         return VStack(alignment: .leading, spacing: 6) {
             LabeledContent(tr("Nombre")) {
@@ -368,7 +439,7 @@ struct SettingsView: View {
                 TextField(tr("Plantilla de URL"), text: $quickSearchDraft.template,
                           prompt: Text(verbatim: "https://example.com/search?q={query}")).labelsHidden()
             }
-            Text(tr("Usa una palabra clave única y una URL HTTPS con {query}."))
+            Text(tr("Usa una URL HTTPS con {query} o %@.", "%s"))
                 .font(.system(size: 11))
                 .foregroundStyle(palette.secondary)
             HStack {
@@ -425,7 +496,6 @@ struct SettingsView: View {
     private var navigationSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader(title: tr("Pestañas y navegación"), subtitle: tr("Comportamiento de las pestañas y del rail."))
-            quickSearchSection
             cardContainer {
                 VStack(alignment: .leading, spacing: 3) {
                     choice(tr("Densidad de las pestañas"), "tabDensity", fallback: "editorial",

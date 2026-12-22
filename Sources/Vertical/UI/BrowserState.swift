@@ -10,6 +10,7 @@ public enum SidebarMode: String, Codable {
 
 public enum SettingsSection: String, CaseIterable, Identifiable {
     case general = "General"
+    case search = "Búsqueda"
     case appearance = "Apariencia"
     case navigation = "Pestañas y navegación"
     case downloads = "Descargas"
@@ -23,6 +24,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return tr("General")
+        case .search: return tr("Búsqueda")
         case .appearance: return tr("Apariencia")
         case .navigation: return tr("Pestañas y navegación")
         case .downloads: return tr("Descargas")
@@ -36,6 +38,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
     public var iconName: String {
         switch self {
         case .general: return "gearshape"
+        case .search: return "magnifyingglass"
         case .appearance: return "paintpalette"
         case .navigation: return "sidebar.left"
         case .downloads: return "arrow.down.to.line"
@@ -428,6 +431,8 @@ public final class BrowserState {
 
     var preferences: [String: String] = [:]
     var customQuickSearchShortcuts: [QuickSearchShortcut] = []
+    var quickSearchCatalog: QuickSearchCatalog?
+    var quickSearchBangsEnabled: Bool { preferences[QuickSearchShortcut.bangsKey] != "false" }
     var activeQuickSearch: QuickSearchShortcut?
     @ObservationIgnored var commandBarFieldFocused = false
     var quickSearchEnabled: Bool { preferences[QuickSearchShortcut.enabledKey] != "false" }
