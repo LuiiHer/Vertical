@@ -388,7 +388,20 @@ public final class BrowserState {
         activeTab?.url == "vertical://newtab" && !isSettingsOpen && !isSplit
     }
 
+    var surfaceVariant: ChromeSurfaceVariant {
+        switch preferences[AppearanceMode.preference] {
+        case AppearanceMode.softWhite.rawValue: return .softWhite
+        case AppearanceMode.pureBlack.rawValue: return .pureBlack
+        default: return .standard
+        }
+    }
+
+    var usesPureSurface: Bool {
+        surfaceVariant != .standard
+    }
+
     var chromeBackdropTranslucency: Double {
+        if usesPureSurface { return 0 }
         return usesNewTabBackdrop || translucentChrome ? min(max(chromeTranslucency, 0), 1) : 0
     }
 

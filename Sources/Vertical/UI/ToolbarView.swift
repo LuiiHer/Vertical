@@ -138,7 +138,7 @@ struct AddressView: View {
         .frame(height: sidebar ? 30 : compactHeight ? 22 : 28)
         .foregroundStyle(palette.text)
         .background(palette.surface, in: .rect(cornerRadius: sidebar ? 12 : 8))
-        .overlay(RoundedRectangle(cornerRadius: sidebar ? 12 : 8).strokeBorder((focused || nativeEditing) ? palette.accent : palette.border))
+        .overlay(RoundedRectangle(cornerRadius: sidebar ? 12 : 8).strokeBorder((focused || nativeEditing) ? palette.visibleAccent : palette.border))
         .overlay(alignment: .top) {
             if isShowingAutocomplete && !suggestions.isEmpty {
                 AddressAutocompletePanelView(

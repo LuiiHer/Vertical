@@ -1,5 +1,29 @@
 import Foundation
 
+public enum AppearanceMode: String, CaseIterable, Equatable {
+    case system
+    case light
+    case softWhite
+    case dark
+    case pureBlack
+    case scheduled
+
+    static let preference = "colorScheme"
+    static let globalPreference = "globalColorScheme"
+
+    public var isPureSurface: Bool {
+        self == .softWhite || self == .pureBlack
+    }
+
+    public var resolvedIsDark: Bool? {
+        switch self {
+        case .light, .softWhite: return false
+        case .dark, .pureBlack: return true
+        case .system, .scheduled: return nil
+        }
+    }
+}
+
 struct AppearanceSchedule: Equatable {
     static let lightKey = "scheduledLightMinute"
     static let darkKey = "scheduledDarkMinute"

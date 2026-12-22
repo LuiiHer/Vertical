@@ -124,12 +124,23 @@ struct ExtensionsView: View {
         .font(.system(size: 12))
         .padding(10)
         .frame(width: 280)
-        .background(VisualEffectBlur(material: .popover, blendingMode: .withinWindow))
+        .background {
+            if state.usesPureSurface {
+                state.surfaceVariant == .softWhite ? Color.white : Color.black
+            } else {
+                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+            }
+        }
         .background(WindowViewMarker(onAttach: { state.extensionsPopupView = $0 }, onDetach: { view in
             if state.extensionsPopupView === view { state.extensionsPopupView = nil }
         }))
         .clipShape(.rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.11)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(state.usesPureSurface
+                              ? (state.surfaceVariant == .softWhite ? Color.black.opacity(0.10) : Color.white.opacity(0.12))
+                              : Color.primary.opacity(0.11))
+        )
         .shadow(color: .black.opacity(0.24), radius: 18, y: 7)
     }
 

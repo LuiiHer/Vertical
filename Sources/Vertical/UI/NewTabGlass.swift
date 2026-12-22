@@ -328,10 +328,19 @@ struct NewTabAppearanceInspector: View {
         .padding(14)
         .frame(width: 348)
         .frame(maxHeight: 460)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .foregroundStyle(palette.isPureSurface ? palette.text : .primary)
+        .background {
+            if palette.isPureSurface {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(palette.isSoftWhite ? palette.surface : palette.canvas)
+            } else {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(.regularMaterial)
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(palette.border.opacity(0.65), lineWidth: 1)
+                .strokeBorder(palette.isPureSurface ? palette.border : palette.border.opacity(0.65), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
         .onExitCommand(perform: onClose)

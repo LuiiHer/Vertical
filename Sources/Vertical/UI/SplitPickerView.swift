@@ -104,13 +104,19 @@ public struct SplitPickerView: View {
         }
         .padding(12)
         .frame(width: 280)
-        .background(
-            VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
-        )
+        .background {
+            if state.usesPureSurface {
+                state.surfaceVariant == .softWhite ? Color.white : Color.black
+            } else {
+                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                .stroke(state.usesPureSurface
+                        ? (state.surfaceVariant == .softWhite ? Color.black.opacity(0.10) : Color.white.opacity(0.12))
+                        : Color.primary.opacity(0.1), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.2), radius: 16, x: 0, y: 8)
     }

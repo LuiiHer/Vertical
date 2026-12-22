@@ -2,25 +2,106 @@ import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
 
+enum ChromeSurfaceVariant: String, Equatable {
+    case standard
+    case softWhite
+    case pureBlack
+}
+
 struct ChromePalette: Equatable {
     let dark: Bool
     let accent: Color
+    var surfaceVariant: ChromeSurfaceVariant = .standard
 
-    var text: Color { Color(hex: dark ? "#F4F4F5" : "#202126")! }
-    var secondary: Color { Color(hex: dark ? "#B4B5BD" : "#393B43")! }
-    var canvas: Color { Color(hex: dark ? "#141519" : "#F3F3F6")! }
-    var border: Color { dark ? .white.opacity(0.11) : .black.opacity(0.17) }
-    var surface: Color { dark ? .white.opacity(0.055) : .black.opacity(0.055) }
-    var control: Color { dark ? .white.opacity(0.11) : .black.opacity(0.10) }
-    var muted: Color { Color(hex: dark ? "#9B9CA5" : "#42444C")! }
-    var chrome: Color {
-        blend(dark ? "#121214" : "#F1F2F4", accentFraction: dark ? 0.18 : 0.13)
+    var isSoftWhite: Bool { surfaceVariant == .softWhite }
+    var isPureBlack: Bool { surfaceVariant == .pureBlack }
+    var isPureSurface: Bool { surfaceVariant != .standard }
+
+    var text: Color {
+        if isSoftWhite { return Color(hex: "#141414")! }
+        if isPureBlack { return Color(hex: "#F5F5F7")! }
+        return Color(hex: dark ? "#F4F4F5" : "#202126")!
     }
+    var secondary: Color {
+        if isSoftWhite { return Color(hex: "#4A4A47")! }
+        if isPureBlack { return Color(hex: "#A1A1A6")! }
+        return Color(hex: dark ? "#B4B5BD" : "#393B43")!
+    }
+    var canvas: Color {
+        if isSoftWhite { return Color(hex: "#F7F7F5")! }
+        if isPureBlack { return Color(hex: "#000000")! }
+        return Color(hex: dark ? "#141519" : "#F3F3F6")!
+    }
+    var border: Color {
+        if isSoftWhite { return .black.opacity(0.09) }
+        if isPureBlack { return .white.opacity(0.11) }
+        return dark ? .white.opacity(0.11) : .black.opacity(0.17)
+    }
+    var surface: Color {
+        if isSoftWhite { return Color(hex: "#FFFFFF")! }
+        if isPureBlack { return .white.opacity(0.06) }
+        return dark ? .white.opacity(0.055) : .black.opacity(0.055)
+    }
+    var control: Color {
+        if isSoftWhite { return Color(hex: "#EFEFED")! }
+        if isPureBlack { return .white.opacity(0.11) }
+        return dark ? .white.opacity(0.11) : .black.opacity(0.10)
+    }
+    var muted: Color {
+        if isSoftWhite { return Color(hex: "#63635F")! }
+        if isPureBlack { return Color(hex: "#8E8E93")! }
+        return Color(hex: dark ? "#9B9CA5" : "#42444C")!
+    }
+    var chrome: Color {
+        if isSoftWhite { return Color(hex: "#F6F6F4")! }
+        if isPureBlack { return Color(hex: "#000000")! }
+        return blend(dark ? "#121214" : "#F1F2F4", accentFraction: dark ? 0.18 : 0.13)
+    }
+
+    var visibleAccent: Color {
+        let lum = Self.relativeLuminance(of: accent)
+        if isSoftWhite && lum > 0.82 { return Color(hex: "#141414")! }
+        if isPureBlack && lum < 0.04 { return Color(hex: "#F5F5F7")! }
+        return accent
+    }
+
+    var accentForeground: Color {
+        Self.relativeLuminance(of: visibleAccent) > 0.42 ? Color(hex: "#141414")! : .white
+    }
+
+    private var isNeutralAccent: Bool {
+        let hex = accent.toHex().lowercased()
+        return ["#71717a", "#ffffff", "#f6f6f4", "#f7f7f5", "#000000"].contains(hex)
+    }
+
     var selection: Color {
-        accent.toHex().lowercased() == "#71717a" ? .white.opacity(0.12) : blend("#FFFFFF14", accentFraction: 0.22)
+        if isSoftWhite {
+            return isNeutralAccent ? Color(hex: "#EAEAE6")! : visibleAccent.opacity(0.14)
+        }
+        if isPureBlack {
+            return isNeutralAccent ? .white.opacity(0.12) : visibleAccent.opacity(0.22)
+        }
+        return accent.toHex().lowercased() == "#71717a" ? .white.opacity(0.12) : blend("#FFFFFF14", accentFraction: 0.22)
     }
     var selectionBorder: Color {
-        accent.toHex().lowercased() == "#71717a" ? .white.opacity(0.22) : blend("#FFFFFF2E", accentFraction: 0.45)
+        if isSoftWhite {
+            return isNeutralAccent ? .black.opacity(0.16) : visibleAccent.opacity(0.36)
+        }
+        if isPureBlack {
+            return isNeutralAccent ? .white.opacity(0.24) : visibleAccent.opacity(0.45)
+        }
+        return accent.toHex().lowercased() == "#71717a" ? .white.opacity(0.22) : blend("#FFFFFF2E", accentFraction: 0.45)
+    }
+
+    private static func relativeLuminance(of color: Color) -> Double {
+        guard let srgb = NSColor(color).usingColorSpace(.sRGB) else { return 0.5 }
+        func linear(_ component: CGFloat) -> Double {
+            let value = Double(component)
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(srgb.redComponent)
+            + 0.7152 * linear(srgb.greenComponent)
+            + 0.0722 * linear(srgb.blueComponent)
     }
 
     private func blend(_ baseHex: String, accentFraction fraction: Double) -> Color {
@@ -817,15 +898,19 @@ struct SidebarView<Address: View, Footer: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceChromeTransparency
 
     private var faviconBackground: ClosedRange<Double>? {
-        let transparency = reduceChromeTransparency ? 0 : state.chromeBackdropTranslucency
-        let opacity = max(0.06, min(0.46, state.chromeIntensity * 0.44)) * (0.72 - 0.22 * transparency)
-        let chromeOpacity = 1 - transparency * 0.84
-        let stops = state.chromeGradientStops.compactMap { Color(hex: $0) }
         guard let chrome = NSColor(palette.chrome).usingColorSpace(.sRGB),
               let material = NSColor(palette.canvas).usingColorSpace(.sRGB) else { return nil }
         func linear(_ value: Double) -> Double {
             value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
+        if palette.isPureSurface {
+            let lum = 0.2126 * linear(chrome.redComponent) + 0.7152 * linear(chrome.greenComponent) + 0.0722 * linear(chrome.blueComponent)
+            return lum...lum
+        }
+        let transparency = reduceChromeTransparency ? 0 : state.chromeBackdropTranslucency
+        let opacity = max(0.06, min(0.46, state.chromeIntensity * 0.44)) * (0.72 - 0.22 * transparency)
+        let chromeOpacity = 1 - transparency * 0.84
+        let stops = state.chromeGradientStops.compactMap { Color(hex: $0) }
         let values = (stops.isEmpty ? [state.chromeAccent] : stops).compactMap { stop -> Double? in
             guard let tint = NSColor(stop).usingColorSpace(.sRGB) else { return nil }
             let weight = opacity * tint.alphaComponent
@@ -2835,12 +2920,13 @@ public struct ChromeBackdropView: View {
     }
 
     private var transparency: Double {
-        guard !reduceTransparency else { return 0 }
+        guard !reduceTransparency, !palette.isPureSurface else { return 0 }
         let base = state.chromeBackdropTranslucency
         return base + (max(base, 0.78) - base) * railExpansion
     }
 
     private var tintOpacity: Double {
+        guard !palette.isPureSurface else { return 0 }
         let intensity = max(0, min(0.46, state.chromeIntensity * 0.44))
         return intensity * (0.72 - 0.22 * transparency)
     }
@@ -2872,9 +2958,11 @@ public struct ChromeBackdropView: View {
     private var tint: some View {
         ZStack {
             palette.chrome.opacity(max(0, 1 - transparency))
-            gradientLayer.opacity(tintOpacity)
-            if state.chromeGrainAmount > 0 {
-                StaticGrainOverlay().opacity(state.chromeGrainAmount * 0.16)
+            if !palette.isPureSurface {
+                gradientLayer.opacity(tintOpacity)
+                if state.chromeGrainAmount > 0 {
+                    StaticGrainOverlay().opacity(state.chromeGrainAmount * 0.16)
+                }
             }
         }
         .allowsHitTesting(false)

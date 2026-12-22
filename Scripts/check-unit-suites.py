@@ -20,7 +20,14 @@ def main():
         )
 
         suites = [
-            ("SiteTweaksChecks", [SOURCE / "SiteTweaks.swift", TESTS / "SiteTweaksChecks.swift"]),
+            (
+                "AppearanceModeChecks",
+                [SOURCE / "AppearanceSchedule.swift", TESTS / "AppearanceModeChecks.swift"],
+            ),
+            (
+                "SiteTweaksChecks",
+                [SOURCE / "SiteTweaks.swift", TESTS / "SiteTweaksChecks.swift"],
+            ),
             (
                 "TabWorkflowChecks",
                 [SOURCE / "TabWorkflows.swift", SOURCE / "SiteIdentity.swift", TESTS / "TabWorkflowChecks.swift"],

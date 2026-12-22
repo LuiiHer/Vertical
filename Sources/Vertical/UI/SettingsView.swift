@@ -38,7 +38,12 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 48)
-            .background(Color.primary.opacity(0.035))
+            .background(palette.isPureSurface ? palette.chrome : Color.primary.opacity(0.035))
+            .overlay(alignment: .bottom) {
+                if palette.isPureSurface {
+                    Rectangle().fill(palette.border).frame(height: 0.75)
+                }
+            }
 
             HStack(spacing: 0) {
                 ScrollView {
@@ -57,7 +62,7 @@ struct SettingsView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 12)
                                     .frame(minHeight: 37)
-                                    .background(selected ? state.accentColor.opacity(palette.dark ? 0.23 : 0.13) : .clear, in: .rect(cornerRadius: 8))
+                                    .background(selected ? palette.visibleAccent.opacity(palette.dark ? 0.23 : 0.13) : .clear, in: .rect(cornerRadius: 8))
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -68,7 +73,12 @@ struct SettingsView: View {
                     .padding(.vertical, 20)
                 }
                 .frame(width: 216)
-                .background(Color.primary.opacity(0.035))
+                .background(palette.isPureSurface ? palette.chrome : Color.primary.opacity(0.035))
+                .overlay(alignment: .trailing) {
+                    if palette.isPureSurface {
+                        Rectangle().fill(palette.border).frame(width: 0.75)
+                    }
+                }
 
                 GeometryReader { geometry in
                     ScrollView {
@@ -82,8 +92,8 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .foregroundStyle(.primary)
+        .background(palette.isPureSurface ? palette.canvas : Color(nsColor: .windowBackgroundColor))
+        .foregroundStyle(palette.isPureSurface ? palette.text : .primary)
         .controlSize(.regular)
         .font(.system(size: 13))
         .toggleStyle(.switch)
@@ -96,13 +106,13 @@ struct SettingsView: View {
         let selection = Binding(get: { state.preferences[key] ?? fallback },
                                 set: { onSetPreference(key, $0) })
         return settingsRow(label) {
-            if key == "spaceThemeMode" || key == "colorScheme" {
+            if key == "spaceThemeMode" {
                 SettingsSegmentedControl(
                     label: label,
                     selection: selection,
                     options: values
                 )
-                .frame(width: key == "colorScheme" ? 288 : 204)
+                .frame(width: 204)
             } else {
                 SettingsMenu(label: label, selection: selection, options: values)
             }
@@ -431,7 +441,12 @@ struct SettingsView: View {
                     choice(tr("Aplicar tema"), "spaceThemeMode", fallback: "per-space",
                            values: [("per-space", tr("Por espacio")), ("global", tr("Global"))])
                     choice(tr("Tema"), "colorScheme", fallback: "system",
-                           values: [("system", tr("Sistema")), ("light", tr("Claro")), ("dark", tr("Oscuro")), ("scheduled", tr("Por horario"))])
+                           values: [("system", tr("Sistema")),
+                                    ("light", tr("Claro")),
+                                    ("softWhite", tr("Blanco suave")),
+                                    ("dark", tr("Oscuro")),
+                                    ("pureBlack", tr("Negro puro")),
+                                    ("scheduled", tr("Por horario"))])
                     if state.preferences["colorScheme"] == "scheduled" {
                         AppearanceScheduleControls(preferences: state.preferences, onChange: onSetPreference)
                     }
@@ -1407,7 +1422,16 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 15)
             .padding(.vertical, 10)
-            .background(Color.primary.opacity(palette.dark ? 0.055 : 0.045), in: .rect(cornerRadius: 11))
+            .background(
+                palette.isPureSurface ? palette.surface : Color.primary.opacity(palette.dark ? 0.055 : 0.045),
+                in: .rect(cornerRadius: 11)
+            )
+            .overlay {
+                if palette.isPureSurface {
+                    RoundedRectangle(cornerRadius: 11)
+                        .strokeBorder(palette.border, lineWidth: 0.75)
+                }
+            }
     }
 }
 

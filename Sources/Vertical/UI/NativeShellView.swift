@@ -204,7 +204,9 @@ struct NativeShellView: View {
     private var clearControlsInSidebar: Bool { clear && (state.preferences["clearControlsLocation"] ?? "sidebar") != "topHover" }
     private var toolbarVisible: Bool { !clear || (!clearControlsInSidebar && (state.clearToolbarVisible || state.isSettingsOpen || state.addressEditing)) }
 
-    private var palette: ChromePalette { ChromePalette(dark: colorScheme == .dark, accent: state.accentColor) }
+    private var palette: ChromePalette {
+        ChromePalette(dark: colorScheme == .dark, accent: state.accentColor, surfaceVariant: state.surfaceVariant)
+    }
     private var pinLeading: Bool { !state.sidebarOnRight }
     private var isRailHoverOpen: Bool {
         state.sidebarMode != .expanded && state.isSidebarExpandedTemporarily
@@ -232,6 +234,7 @@ struct NativeShellView: View {
             shell(windowSize: geometry.size)
         }
         .ignoresSafeArea()
+        .environment(\.usesPanelControlFill, palette.isPureSurface)
         .environment(\.locale, AppLanguage.locale)
     }
 
@@ -268,7 +271,15 @@ struct NativeShellView: View {
         }()
 
         return VStack(spacing: 0) {
-            if !clear { toolbar.zIndex(10) }
+            if !clear {
+                toolbar
+                    .overlay(alignment: .bottom) {
+                        if palette.isPureSurface {
+                            Rectangle().fill(palette.border).frame(height: 0.75).allowsHitTesting(false)
+                        }
+                    }
+                    .zIndex(10)
+            }
 
             HStack(spacing: 0) {
                 if pinLeading {
@@ -349,7 +360,7 @@ struct NativeShellView: View {
                     if isClearFloating {
                         RoundedRectangle(cornerRadius: floatingRadius, style: .continuous)
                             .strokeBorder(
-                                colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10),
+                                palette.isPureSurface ? palette.border : (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)),
                                 lineWidth: 1
                             )
                             .opacity((isFloatingRail || open) ? 1 : 0)
@@ -522,7 +533,7 @@ struct NativeShellView: View {
         .animation(reduceMotion ? nil : .spring(response: 0.20, dampingFraction: 0.92), value: state.isExtensionsMenuOpen)
         .overlay {
             if state.isCommandBarOpen && !showsNewTab {
-                CommandBarView(state: state, onSelectCommand: onSelectCommand,
+                CommandBarView(state: state, palette: palette, onSelectCommand: onSelectCommand,
                                otherWindows: commandWindows, onClose: onCloseCommandBar)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.96, anchor: .center).combined(with: .opacity))
             }
@@ -537,9 +548,18 @@ struct NativeShellView: View {
             if let toast = state.toast {
                 Label(toast.message, systemImage: toast.icon)
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.isPureSurface ? palette.text : .primary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .background(.regularMaterial, in: Capsule())
+                    .background {
+                        if palette.isPureSurface {
+                            Capsule()
+                                .fill(palette.isSoftWhite ? palette.surface : Color.black)
+                                .overlay(Capsule().strokeBorder(palette.border, lineWidth: 1))
+                        } else {
+                            Capsule().fill(.regularMaterial)
+                        }
+                    }
                     .padding(.bottom, 22)
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -742,7 +762,7 @@ struct NativeShellView: View {
                                    onSetColor: onSetColor, onSetPreference: onSetPreference,
                                    onDropLocalPDFs: { urls in state.onDropLocalPDFs?(urls) },
                                    consumeEntrance: { enteredNewTabs.insert(tabID).inserted }) { entrance in
-                            CommandBarView(state: state, onSelectCommand: onSelectCommand,
+                            CommandBarView(state: state, palette: palette, onSelectCommand: onSelectCommand,
                                            otherWindows: commandWindows, onClose: onCloseCommandBar,
                                            inNewTab: true, newTabEntrance: entrance)
                         }
@@ -781,6 +801,26 @@ struct NativeShellView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if palette.isPureSurface && !state.isFullscreen && !showsNewTab {
+                if effectiveRadius > 0 {
+                    RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                } else if state.sidebarMode != .hidden {
+                    HStack(spacing: 0) {
+                        if pinLeading {
+                            Rectangle().fill(palette.border).frame(width: 0.75)
+                            Spacer(minLength: 0)
+                        } else {
+                            Spacer(minLength: 0)
+                            Rectangle().fill(palette.border).frame(width: 0.75)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+        }
         .background {
             if !state.usesNewTabBackdrop {
                 if effectiveRadius > 0 {
@@ -978,7 +1018,7 @@ private struct NewTabView<Search: View>: View {
                                 }
                             }
                             .frame(width: 40, height: 40)
-                            .background(palette.surface, in: .rect(cornerRadius: 12))
+                            .background(palette.isSoftWhite ? palette.control : palette.surface, in: .rect(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border))
                             Text(item.title).font(.system(size: 11.5)).lineLimit(1)
                         }

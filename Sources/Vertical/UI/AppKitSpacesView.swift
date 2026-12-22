@@ -715,7 +715,7 @@ final class AppKitSpaceHeaderNSView: NSView {
             name: "pencil",
             pointSize: 12,
             weight: .medium,
-            color: editHovered ? NSColor.labelColor : NSColor.secondaryLabelColor
+            color: NSColor(editHovered ? snapshot.palette.text : snapshot.palette.secondary)
         )
         CATransaction.commit()
 

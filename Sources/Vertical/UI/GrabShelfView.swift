@@ -42,14 +42,17 @@ private struct GrabPanelBackground<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             ZStack {
-                if reduceTransparency {
+                if palette.isPureSurface {
+                    palette.canvas
+                } else if reduceTransparency {
                     // Fully opaque, without relying on the material's own Reduce Transparency fallback.
                     palette.canvas
+                    palette.surface
                 } else {
                     VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
                     palette.canvas.opacity(0.9)
+                    palette.surface
                 }
-                palette.surface
             }
             .clipShape(shape)
             // Decorative only: never take clicks meant for the panel's controls or the page.
