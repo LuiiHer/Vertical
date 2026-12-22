@@ -47,10 +47,12 @@ struct SpatialThemeDial: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 18) {
+            HStack(spacing: 8) {
                 appearance("system", "sparkles", tr("Sistema"))
                 appearance("light", "sun.max", tr("Claro"))
+                appearanceSwatch("softWhite", Color(hex: SpatialThemeSwatches.softWhiteHex)!, tr("Blanco suave"))
                 appearance("dark", "moon", tr("Oscuro"))
+                appearanceSwatch("pureBlack", Color.black, tr("Negro puro"))
             }
             .frame(maxWidth: .infinity)
             .overlay(alignment: .trailing) {
@@ -91,7 +93,12 @@ struct SpatialThemeDial: View {
                 }
             }
 
-            SpatialThemeSwatches(selection: stops[index], onSelect: setColor)
+            SpatialThemeSwatches(
+                selection: stops[index],
+                activeColorScheme: state.preferences[AppearanceMode.preference],
+                onSelect: selectPastelSwatch,
+                onSelectAppearance: { mode in onPreference(AppearanceMode.preference, mode) }
+            )
 
             HStack(spacing: 18) {
                 surfaceControl
@@ -102,13 +109,32 @@ struct SpatialThemeDial: View {
         .onChange(of: state.activeSpaceId) { selected = 0 }
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private func appearance(_ value: String, _ symbol: String, _ label: String) -> some View {
         let active = state.preferences["colorScheme"] == value
         return Button { onPreference("colorScheme", value) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(active ? Color.primary : .secondary)
-                .frame(width: 34, height: 30)
+                .frame(width: 30, height: 28)
+                .background(.primary.opacity(active ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func appearanceSwatch(_ value: String, _ fill: Color, _ label: String) -> some View {
+        let active = state.preferences["colorScheme"] == value
+        let ringColor = colorScheme == .dark ? Color.white.opacity(0.45) : Color.black.opacity(0.32)
+        return Button { onPreference("colorScheme", value) } label: {
+            Circle()
+                .fill(fill)
+                .frame(width: 15, height: 15)
+                .overlay(Circle().strokeBorder(ringColor, lineWidth: 1))
+                .frame(width: 30, height: 28)
                 .background(.primary.opacity(active ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
@@ -334,6 +360,18 @@ struct SpatialThemeDial: View {
         if amount != rounded(current) { onPreference(key, String(amount)) }
     }
 
+    private func selectPastelSwatch(_ raw: String) {
+        setColor(raw)
+        switch state.preferences[AppearanceMode.preference] {
+        case AppearanceMode.softWhite.rawValue:
+            onPreference(AppearanceMode.preference, AppearanceMode.light.rawValue)
+        case AppearanceMode.pureBlack.rawValue:
+            onPreference(AppearanceMode.preference, AppearanceMode.dark.rawValue)
+        default:
+            break
+        }
+    }
+
     private func setColor(_ raw: String) {
         guard let color = DialColor(hex: raw) else { return }
         hexDraft = color.hex
@@ -425,22 +463,80 @@ private struct GrainTicks: Shape {
 
 struct SpatialThemeSwatches: View {
     let selection: String
+    var activeColorScheme: String? = nil
     let onSelect: (String) -> Void
+    var onSelectAppearance: ((String) -> Void)? = nil
+    @Environment(\.colorScheme) private var colorScheme
 
+    static let softWhiteHex = "#F6F6F4"
+    static let pureBlackHex = "#000000"
     static let colors = ["#ECA5AF", "#EAC29B", "#E4D986", "#ADD29B", "#8BC9B9",
-                                  "#91BADB", "#AAA8D5", "#D0A3D2", "#E2A3C0"]
+                         "#91BADB", "#AAA8D5", "#D0A3D2", "#E2A3C0"]
+
+    private var isPureSurfaceActive: Bool {
+        activeColorScheme == AppearanceMode.softWhite.rawValue
+            || activeColorScheme == AppearanceMode.pureBlack.rawValue
+    }
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             ForEach(Self.colors, id: \.self) { hex in
+                let isSelected = !isPureSurfaceActive && selection.caseInsensitiveCompare(hex) == .orderedSame
                 Button { onSelect(hex) } label: {
-                    Circle().fill(Color(hex: hex) ?? .clear).frame(width: 21, height: 21)
-                        .overlay(Circle().strokeBorder(.primary.opacity(selection.caseInsensitiveCompare(hex) == .orderedSame ? 0.85 : 0.16), lineWidth: 1))
+                    Circle().fill(Color(hex: hex) ?? .clear).frame(width: 20, height: 20)
+                        .overlay(Circle().strokeBorder(.primary.opacity(isSelected ? 0.85 : 0.16), lineWidth: isSelected ? 1.5 : 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("Preset: %@", hex))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .help(hex)
             }
+
+            if let onSelectAppearance {
+                surfaceSwatch(
+                    hex: Self.softWhiteHex,
+                    fill: Color(hex: Self.softWhiteHex)!,
+                    selected: activeColorScheme == AppearanceMode.softWhite.rawValue,
+                    label: tr("Blanco suave"),
+                    helpText: tr("Blanco suave (%@)", Self.softWhiteHex)
+                ) {
+                    onSelectAppearance(AppearanceMode.softWhite.rawValue)
+                }
+
+                surfaceSwatch(
+                    hex: Self.pureBlackHex,
+                    fill: Color.black,
+                    selected: activeColorScheme == AppearanceMode.pureBlack.rawValue,
+                    label: tr("Negro puro"),
+                    helpText: tr("Negro puro (%@)", Self.pureBlackHex)
+                ) {
+                    onSelectAppearance(AppearanceMode.pureBlack.rawValue)
+                }
+            }
         }
+    }
+
+    private func surfaceSwatch(
+        hex: String,
+        fill: Color,
+        selected: Bool,
+        label: String,
+        helpText: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let baseRing = colorScheme == .dark ? Color.white.opacity(0.38) : Color.black.opacity(0.28)
+        return Button(action: action) {
+            Circle()
+                .fill(fill)
+                .frame(width: 20, height: 20)
+                .overlay(
+                    Circle()
+                        .strokeBorder(selected ? Color.accentColor : baseRing, lineWidth: selected ? 2 : 1.25)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(helpText)
     }
 }

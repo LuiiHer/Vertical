@@ -398,9 +398,9 @@ private struct NowPlayingCardSurface: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if reduceTransparency {
+        if reduceTransparency || palette.isPureSurface {
             shape
-                .fill(palette.canvas)
+                .fill(palette.isSoftWhite ? palette.surface : palette.canvas)
                 .overlay {
                     shape.strokeBorder(palette.border, lineWidth: 1)
                 }

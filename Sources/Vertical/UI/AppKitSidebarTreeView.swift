@@ -872,9 +872,10 @@ final class SidebarBadgeLayerView: NSView {
             CATransaction.setDisableActions(true)
             bgLayer.frame = CGRect(origin: .zero, size: size)
             bgLayer.cornerRadius = 3.5
+            let badgeCanvasColor = palette.isPureSurface ? nsCGColor(palette.canvas) : NSColor.windowBackgroundColor.cgColor
             if let siteColor {
                 bgLayer.backgroundColor = siteColor.cgColor
-                bgLayer.borderColor = NSColor.windowBackgroundColor.cgColor
+                bgLayer.borderColor = badgeCanvasColor
                 bgLayer.borderWidth = 1.5
             } else {
                 bgLayer.backgroundColor = (palette.dark ? NSColor.white : NSColor.black).withAlphaComponent(0.86).cgColor
@@ -895,16 +896,17 @@ final class SidebarBadgeLayerView: NSView {
             CATransaction.setDisableActions(true)
             bgLayer.frame = CGRect(x: 0, y: 0, width: totalW, height: totalH)
             bgLayer.cornerRadius = totalH / 2
+            let badgeCanvasColor = palette.isPureSurface ? nsCGColor(palette.canvas) : NSColor.windowBackgroundColor.cgColor
             if let siteColor {
                 bgLayer.backgroundColor = siteColor.cgColor
-                bgLayer.borderColor = NSColor.windowBackgroundColor.cgColor
+                bgLayer.borderColor = badgeCanvasColor
                 bgLayer.borderWidth = 1.25
                 labelField.textColor = .white
             } else {
-                bgLayer.backgroundColor = NSColor.windowBackgroundColor.cgColor
-                bgLayer.borderColor = NSColor.labelColor.withAlphaComponent(0.24).cgColor
+                bgLayer.backgroundColor = badgeCanvasColor
+                bgLayer.borderColor = (palette.isPureSurface ? NSColor(palette.text) : NSColor.labelColor).withAlphaComponent(0.24).cgColor
                 bgLayer.borderWidth = 1.0
-                labelField.textColor = .labelColor
+                labelField.textColor = palette.isPureSurface ? NSColor(palette.text) : .labelColor
             }
             CATransaction.commit()
             return CGSize(width: totalW, height: totalH)
@@ -1035,7 +1037,7 @@ private final class SidebarHoverGlassView: NSView {
                 alphaValue = 1
             }
         }
-        let useGlass = !reduceTransparency && glassView != nil
+        let useGlass = !reduceTransparency && !palette.isPureSurface && glassView != nil
         glassView?.isHidden = !useGlass
         if let glassView {
             glassView.frame = bounds
@@ -1051,6 +1053,11 @@ private final class SidebarHoverGlassView: NSView {
             fallbackLayer.borderColor = isActive
                 ? nsCGColor(palette.selectionBorder)
                 : NSColor.white.withAlphaComponent(palette.dark ? 0.24 : 0.65).cgColor
+            fallbackLayer.borderWidth = isActive ? 1.0 : 0.75
+            fallbackLayer.shadowOpacity = 0
+        } else if palette.isPureSurface {
+            fallbackLayer.backgroundColor = nsCGColor(isActive ? palette.selection : palette.control)
+            fallbackLayer.borderColor = nsCGColor(isActive ? palette.selectionBorder : palette.border)
             fallbackLayer.borderWidth = isActive ? 1.0 : 0.75
             fallbackLayer.shadowOpacity = 0
         } else {
@@ -1355,7 +1362,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
                 audioIconLayer.isHidden = false
                 audioButtonLayer.frame = rect
                 audioButtonLayer.cornerRadius = sz / 2
-                audioButtonLayer.backgroundColor = NSColor.windowBackgroundColor.cgColor
+                audioButtonLayer.backgroundColor = s.palette.isPureSurface ? nsCGColor(s.palette.canvas) : NSColor.windowBackgroundColor.cgColor
                 audioButtonLayer.borderColor = NSColor.labelColor.withAlphaComponent(0.24).cgColor
                 audioButtonLayer.borderWidth = 1.0
                 audioIconLayer.frame = rect
@@ -1404,7 +1411,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
                 closeIconLayer.isHidden = false
                 closeBgLayer.isHidden = false
                 closeIconLayer.frame = closeHitRect
-                closeIconLayer.contents = SidebarSymbolCache.tintedSymbolCGImage(name: "xmark", pointSize: 12, weight: .medium, color: .secondaryLabelColor)
+                closeIconLayer.contents = SidebarSymbolCache.tintedSymbolCGImage(name: "xmark", pointSize: 12, weight: .medium, color: NSColor(s.palette.secondary))
                 closeBgLayer.frame = closeHitRect
                 closeBgLayer.backgroundColor = NSColor.clear.cgColor
                 rightX -= 22
@@ -1417,7 +1424,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
                     name: tab.isPinned ? "pin.slash" : "pin",
                     pointSize: 12,
                     weight: .medium,
-                    color: .secondaryLabelColor
+                    color: NSColor(s.palette.secondary)
                 )
                 pinBgLayer.frame = pinHitRect
                 pinBgLayer.backgroundColor = NSColor.clear.cgColor
@@ -1443,7 +1450,7 @@ private final class SidebarTabCellView: SidebarReusableRowView {
                 )
                 audioButtonLayer.frame = rect
                 audioButtonLayer.cornerRadius = 10
-                audioButtonLayer.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.70).cgColor
+                audioButtonLayer.backgroundColor = (s.palette.isPureSurface ? NSColor(s.palette.canvas) : NSColor.windowBackgroundColor).withAlphaComponent(0.70).cgColor
                 audioButtonLayer.borderColor = (s.palette.dark ? NSColor.white : NSColor.black).withAlphaComponent(0.28).cgColor
                 audioButtonLayer.borderWidth = 1.0
                 rightX -= 22
@@ -2179,8 +2186,8 @@ private final class SidebarNewTabRowView: SidebarReusableRowView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bgLayer.backgroundColor = nsCGColor(s.palette.surface.opacity(0.4))
-        let strokeColor: Color = s.palette.dark ? s.palette.border.opacity(0.5) : (Color(hex: "#E5E7EB") ?? s.palette.border)
+        bgLayer.backgroundColor = nsCGColor(s.palette.isPureSurface ? s.palette.surface : s.palette.surface.opacity(0.4))
+        let strokeColor: Color = s.palette.isPureSurface ? s.palette.border : (s.palette.dark ? s.palette.border.opacity(0.5) : (Color(hex: "#E5E7EB") ?? s.palette.border))
         bgLayer.borderColor = nsCGColor(strokeColor)
 
         plusLayer.contents = SidebarSymbolCache.tintedSymbolCGImage(

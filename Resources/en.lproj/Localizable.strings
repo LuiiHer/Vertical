@@ -548,6 +548,10 @@
 "Origen" = "Source";
 "Origen del puente no autorizado" = "Unauthorized bridge origin";
 "Oscuro" = "Dark";
+"Blanco suave" = "Soft White";
+"Blanco suave (%@)" = "Soft White (%@)";
+"Negro puro" = "Pure Black";
+"Negro puro (%@)" = "Pure Black (%@)";
 "Otros espacios" = "Other Spaces";
 "Palette Pink" = "Palette Pink";
 "Partial network coverage · %d rules" = "Partial network coverage · %d rules";

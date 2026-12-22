@@ -270,7 +270,7 @@ private final class FavoriteTileNSView: NSView {
             surfaceLayer.shadowRadius = 3.0
             surfaceLayer.shadowOffset = CGSize(width: 0, height: 2)
             hoverBorderGrad.isHidden = true
-        } else if isHovered && !s.reduceTransparency {
+        } else if isHovered && !s.reduceTransparency && !s.palette.isPureSurface {
             surfaceLayer.backgroundColor = nsCGColor(s.palette.dark ? Color.white.opacity(0.11) : Color.white.opacity(0.72))
             surfaceLayer.borderWidth = 0
             surfaceLayer.shadowColor = NSColor.black.cgColor
@@ -285,7 +285,8 @@ private final class FavoriteTileNSView: NSView {
             ]
         } else if isHovered {
             surfaceLayer.backgroundColor = nsCGColor(s.palette.control)
-            surfaceLayer.borderWidth = 0
+            surfaceLayer.borderColor = s.palette.isPureSurface ? nsCGColor(s.palette.border) : NSColor.clear.cgColor
+            surfaceLayer.borderWidth = s.palette.isPureSurface ? 1.0 : 0
             surfaceLayer.shadowOpacity = 0
             hoverBorderGrad.isHidden = true
         } else {
@@ -347,7 +348,7 @@ private final class FavoriteTileNSView: NSView {
             audioIconLayer.isHidden = false
             audioBgLayer.frame = iconRect
             audioBgLayer.cornerRadius = sz / 2
-            audioBgLayer.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            audioBgLayer.backgroundColor = s.palette.isPureSurface ? nsCGColor(s.palette.canvas) : NSColor.windowBackgroundColor.cgColor
             audioBgLayer.borderColor = (s.palette.dark ? NSColor.white : NSColor.black).withAlphaComponent(0.28).cgColor
             audioBgLayer.borderWidth = 1.0
             audioIconLayer.frame = iconRect

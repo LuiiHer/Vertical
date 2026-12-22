@@ -501,8 +501,11 @@ struct OnboardingView: View {
     }
 
     private var workspaceStep: some View {
+        let variant: ChromeSurfaceVariant = model.theme == AppearanceMode.softWhite.rawValue ? .softWhite
+            : model.theme == AppearanceMode.pureBlack.rawValue ? .pureBlack : .standard
         let palette = ChromePalette(dark: workspaceColorScheme == .dark,
-                                    accent: Color(hex: model.accentHex) ?? .accentColor)
+                                    accent: Color(hex: model.accentHex) ?? .accentColor,
+                                    surfaceVariant: variant)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(tr("Shape your workspace"))
@@ -522,13 +525,27 @@ struct OnboardingView: View {
                         Picker(tr("Tema"), selection: $model.theme) {
                             Text(tr("Sistema")).tag("system")
                             Text(tr("Claro")).tag("light")
+                            Text(tr("Blanco suave")).tag("softWhite")
                             Text(tr("Oscuro")).tag("dark")
+                            Text(tr("Negro puro")).tag("pureBlack")
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.menu)
 
                         Text(tr("Space Accent"))
                             .font(.system(size: 12, weight: .semibold))
-                        SpatialThemeSwatches(selection: model.accentHex) { model.accentHex = $0 }
+                        SpatialThemeSwatches(
+                            selection: model.accentHex,
+                            activeColorScheme: model.theme,
+                            onSelect: { hex in
+                                model.accentHex = hex
+                                if model.theme == AppearanceMode.softWhite.rawValue {
+                                    model.theme = AppearanceMode.light.rawValue
+                                } else if model.theme == AppearanceMode.pureBlack.rawValue {
+                                    model.theme = AppearanceMode.dark.rawValue
+                                }
+                            },
+                            onSelectAppearance: { model.theme = $0 }
+                        )
                         DisclosureGroup(tr("Ajustes del tema")) {
                             ColorDialView(hex: model.accentHex) { model.accentHex = $0 }
                         }
@@ -553,8 +570,8 @@ struct OnboardingView: View {
 
     private var workspaceColorScheme: ColorScheme {
         switch model.theme {
-        case "light": return .light
-        case "dark": return .dark
+        case "light", "softWhite": return .light
+        case "dark", "pureBlack": return .dark
         default: return colorScheme
         }
     }

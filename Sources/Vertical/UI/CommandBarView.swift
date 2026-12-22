@@ -9,6 +9,7 @@ struct CommandBarView: View {
 
     private let inNewTab: Bool
     private let newTabEntrance: Bool
+    private let palette: ChromePalette?
     private var elasticMotion = NewTabElasticMotion()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -18,12 +19,17 @@ struct CommandBarView: View {
     @State private var keyboardSelection: CommandItem?
     @FocusState private var isFieldFocused: Bool
 
+    private var effectivePalette: ChromePalette {
+        palette ?? ChromePalette(dark: colorScheme == .dark, accent: state.accentColor, surfaceVariant: state.surfaceVariant)
+    }
+
     private var historyQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     init(
         state: BrowserState,
+        palette: ChromePalette? = nil,
         onSelectCommand: @escaping (CommandItem, Bool) -> Void,
         otherWindows: @escaping () -> [BrowserState],
         onClose: @escaping () -> Void,
@@ -31,6 +37,7 @@ struct CommandBarView: View {
         newTabEntrance: Bool = false
     ) {
         self.state = state
+        self.palette = palette
         self.onSelectCommand = onSelectCommand
         self.otherWindows = otherWindows
         self.inNewTab = inNewTab
@@ -366,12 +373,13 @@ struct CommandBarView: View {
 
     private func commandSurface(visibleResults: [CommandItem], showsResults: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: inNewTab ? 22 : 14)
+        let activePalette = effectivePalette
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 elasticMotion.handle(
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: inNewTab ? 20 : 15, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(activePalette.isPureSurface ? activePalette.secondary : .secondary)
                         .frame(width: inNewTab ? 36 : nil, height: inNewTab ? 48 : nil)
                         .contentShape(Rectangle())
                         .accessibilityHidden(true),
@@ -379,12 +387,13 @@ struct CommandBarView: View {
                 )
 
                 searchField(visibleResults: visibleResults, showsResults: showsResults)
+                    .foregroundStyle(activePalette.isPureSurface ? activePalette.text : .primary)
 
                 if !query.isEmpty {
                     Button(action: { query = "" }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 13))
-                            .foregroundColor(.secondary)
+                            .foregroundColor(activePalette.isPureSurface ? activePalette.secondary : .secondary)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -422,7 +431,14 @@ struct CommandBarView: View {
         .frame(maxWidth: 720)
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            if reduceTransparency {
+            if activePalette.isPureSurface {
+                if activePalette.isSoftWhite {
+                    Color.white
+                } else {
+                    Color.black
+                        .overlay(inNewTab ? Color.white.opacity(0.055) : Color.white.opacity(0.03))
+                }
+            } else if reduceTransparency {
                 Color(nsColor: .windowBackgroundColor)
             } else {
                 VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
@@ -436,10 +452,10 @@ struct CommandBarView: View {
         .clipShape(shape)
         .overlay(
             shape
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                .strokeBorder(activePalette.isPureSurface ? activePalette.border : Color.primary.opacity(0.12), lineWidth: 1)
                 .allowsHitTesting(false)
         )
-        .shadow(color: Color.black.opacity(inNewTab ? 0.16 : 0.28),
+        .shadow(color: Color.black.opacity(activePalette.isSoftWhite ? (inNewTab ? 0.06 : 0.14) : (inNewTab ? 0.16 : 0.28)),
                 radius: inNewTab ? 14 : 24, y: inNewTab ? 6 : 12)
         .background(WindowViewMarker(onAttach: { state.commandBarSurface = $0 }, onDetach: { view in
             if state.commandBarSurface === view { state.commandBarSurface = nil }
@@ -457,6 +473,8 @@ struct CommandBarView: View {
 
     private func resultRow(_ item: CommandItem) -> some View {
         let isSelected = keyboardSelection?.id == item.id
+        let activePalette = effectivePalette
+        let selectedFg = activePalette.accentForeground
         return Button(action: {
             choose(item, forceNewTab: false)
         }) {
@@ -467,20 +485,20 @@ struct CommandBarView: View {
                 } else {
                     Image(systemName: item.icon)
                         .font(.system(size: 13))
-                        .foregroundColor(isSelected ? .white : state.accentColor)
+                        .foregroundColor(isSelected ? selectedFg : activePalette.visibleAccent)
                         .frame(width: 20)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(isSelected ? .white : .primary)
+                        .foregroundColor(isSelected ? selectedFg : (activePalette.isPureSurface ? activePalette.text : .primary))
                         .lineLimit(1)
 
                     if !item.subtitle.isEmpty {
                         Text(item.subtitle)
                             .font(.system(size: 10))
-                            .foregroundColor(isSelected ? .white.opacity(0.8) : .secondary)
+                            .foregroundColor(isSelected ? selectedFg.opacity(0.8) : (activePalette.isPureSurface ? activePalette.secondary : .secondary))
                             .lineLimit(1)
                     }
                 }
@@ -490,26 +508,26 @@ struct CommandBarView: View {
                 if let shortcut = item.shortcut, !shortcut.isEmpty {
                     Text(shortcut)
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .foregroundColor(isSelected ? .white : .secondary)
+                        .foregroundColor(isSelected ? selectedFg : (activePalette.isPureSurface ? activePalette.secondary : .secondary))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(isSelected ? Color.white.opacity(0.22) : Color.primary.opacity(0.07))
+                        .background(isSelected ? selectedFg.opacity(0.20) : Color.primary.opacity(0.07))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
 
                 Text(item.category)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(isSelected ? .white.opacity(0.85) : .secondary.opacity(0.75))
+                    .foregroundColor(isSelected ? selectedFg.opacity(0.85) : (activePalette.isPureSurface ? activePalette.muted : .secondary.opacity(0.75)))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.04))
+                    .background(isSelected ? selectedFg.opacity(0.18) : Color.primary.opacity(0.04))
                     .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(isSelected ? state.accentColor : Color.clear)
+                    .fill(isSelected ? activePalette.visibleAccent : Color.clear)
             )
             .contentShape(Rectangle())
         }

@@ -42,16 +42,17 @@ public struct TabSwitcherView: View {
                                     FaviconImageView(faviconString: tab.favicon, url: tab.url, size: 16, isDiscarded: tab.isDiscarded)
                                         .frame(width: 20, height: 20)
 
+                                    let selectedFg = palette.accentForeground
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(tab.title.isEmpty ? tr("Pestaña sin título") : tab.title)
                                             .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                                            .foregroundStyle(isSelected ? Color.white : palette.text)
+                                            .foregroundStyle(isSelected ? selectedFg : palette.text)
                                             .lineLimit(1)
 
                                         if !tab.url.isEmpty {
                                             Text(displaySubtitle(for: tab.url))
                                                 .font(.system(size: 10))
-                                                .foregroundStyle(isSelected ? Color.white.opacity(0.78) : palette.secondary)
+                                                .foregroundStyle(isSelected ? selectedFg.opacity(0.78) : palette.secondary)
                                                 .lineLimit(1)
                                         }
                                     }
@@ -61,15 +62,15 @@ public struct TabSwitcherView: View {
                                     if tab.isPinned {
                                         Image(systemName: "pin.fill")
                                             .font(.system(size: 9))
-                                            .foregroundStyle(isSelected ? Color.white.opacity(0.85) : palette.secondary)
+                                            .foregroundStyle(isSelected ? selectedFg.opacity(0.85) : palette.secondary)
                                     }
                                     if tab.id == state.activeTabId {
                                         Text(tr("Actual"))
                                             .font(.system(size: 9, weight: .semibold))
-                                            .foregroundStyle(isSelected ? Color.white : palette.secondary)
+                                            .foregroundStyle(isSelected ? selectedFg : palette.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
-                                            .background(isSelected ? Color.white.opacity(0.2) : palette.control)
+                                            .background(isSelected ? selectedFg.opacity(0.2) : palette.control)
                                             .clipShape(RoundedRectangle(cornerRadius: 4))
                                     }
                                 }
@@ -77,7 +78,7 @@ public struct TabSwitcherView: View {
                                 .padding(.vertical, 7)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(isSelected ? palette.accent : Color.clear)
+                                        .fill(isSelected ? palette.visibleAccent : Color.clear)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -102,8 +103,12 @@ public struct TabSwitcherView: View {
         .frame(width: 420)
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
-                .overlay(palette.chrome.opacity(0.25))
+            if palette.isPureSurface {
+                palette.isSoftWhite ? palette.surface : Color.black
+            } else {
+                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+                    .overlay(palette.chrome.opacity(0.25))
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(

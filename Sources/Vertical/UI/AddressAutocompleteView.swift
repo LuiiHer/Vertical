@@ -251,15 +251,19 @@ struct AddressAutocompletePanelView: View {
         }
         .padding(5)
         .background {
-            VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
-                .overlay(
-                    (colorScheme == .dark ? Color(white: 0.12).opacity(0.92) : Color(white: 0.98).opacity(0.94))
-                )
+            if palette.isPureSurface {
+                palette.isSoftWhite ? palette.surface : Color.black
+            } else {
+                VisualEffectBlur(material: .popover, blendingMode: .withinWindow)
+                    .overlay(
+                        (colorScheme == .dark ? Color(white: 0.12).opacity(0.92) : Color(white: 0.98).opacity(0.94))
+                    )
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(palette.border.opacity(colorScheme == .dark ? 0.8 : 0.55), lineWidth: 0.75)
+                .strokeBorder(palette.isPureSurface ? palette.border : palette.border.opacity(colorScheme == .dark ? 0.8 : 0.55), lineWidth: 0.75)
         )
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.16), radius: 14, x: 0, y: 7)
     }

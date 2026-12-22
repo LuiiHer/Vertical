@@ -1843,6 +1843,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if CommandLine.arguments.contains("--qa-appearance") {
             Task { @MainActor in await runAppearanceQA() }
         }
+        #if VERTICAL_ISOLATED_BUILD
+        if CommandLine.arguments.contains("--qa-pure-themes") {
+            Task { @MainActor in await runPureThemesQA() }
+        }
+        #endif
         if CommandLine.arguments.contains("--qa-appearance-visual") {
             setChromeLayout(.clearFavicons)
             _ = try? dispatch("setConfig", ["material", "translucent"])
@@ -4410,7 +4415,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if bState.privateBrowsing != privateBrowsing { bState.privateBrowsing = privateBrowsing }
         let nextCompactDensity = config["tabDensity"] as? String == "compact"
         if bState.compactDensity != nextCompactDensity { bState.compactDensity = nextCompactDensity }
-        let nextTranslucent = config["material"] as? String == "translucent"
+        let isPureSurface = AppearanceMode(rawValue: config[AppearanceMode.preference] as? String ?? "")?.isPureSurface == true
+        let nextTranslucent = (config["material"] as? String == "translucent") && !isPureSurface
         if bState.translucentChrome != nextTranslucent { bState.translucentChrome = nextTranslucent }
         let hideBackdrop = !nextTranslucent
         if chromeBackdrop.isHidden != hideBackdrop { chromeBackdrop.isHidden = hideBackdrop }
@@ -5241,10 +5247,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     static func windowAppearance(for scheme: String?) -> NSAppearance? {
-        switch scheme {
-        case "dark": return NSAppearance(named: .darkAqua)
-        case "light": return NSAppearance(named: .aqua)
-        default: return nil
+        switch AppearanceMode(rawValue: scheme ?? "") {
+        case .dark, .pureBlack: return NSAppearance(named: .darkAqua)
+        case .light, .softWhite: return NSAppearance(named: .aqua)
+        case .system, .scheduled, nil: return nil
         }
     }
 
@@ -7211,7 +7217,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func validatePreference(_ key: String, _ value: Any) -> Bool {
-        let choices = ["colorScheme": ["light", "dark", "system", "scheduled"], "sidebarPosition": ["left", "right"],
+        let appearanceValues = AppearanceMode.allCases.map(\.rawValue)
+        let choices = [AppearanceMode.preference: appearanceValues, "sidebarPosition": ["left", "right"],
                        "sidebarMode": ["expanded", "compact", "hidden"], "topBarMode": ["full", "minimal"], "toolbarDensity": ["standard", "compact"],
                        "urlBarPosition": ["top", "sidebar"], "accentColor": ["blue", "emerald", "purple", "rose", "steel"],
                        "searchEngine": ["google", "duckduckgo", "brave", "kagi", "bing", "custom"],
@@ -7224,7 +7231,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                        "clearRailWidth": ["84", "96"],
                        "clearControlsLocation": ["sidebar", "topHover"],
                        NowPlayingStyle.preference: NowPlayingStyle.allCases.map(\.rawValue),
-                       "globalColorScheme": ["light", "dark", "system", "scheduled"],
+                       AppearanceMode.globalPreference: appearanceValues,
                        "globalAccentColor": ["blue", "emerald", "purple", "rose", "steel"],
                        "appIcon": ["principal", "dark", "crystalPurple", "oceanBlue", "palletePink", "whistleGreen"]]
         if let values = choices[key], let value = value as? String { return values.contains(value) }
@@ -10009,6 +10016,107 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         saveQASnapshot("scheduled-appearance-settings.png")
         print("[APPEARANCE_BADGE_QA_SUMMARY] failed=\(failures)")
     }
+
+    #if VERTICAL_ISOLATED_BUILD
+    @MainActor
+    private func runPureThemesQA() async {
+        defer { NSApp.terminate(nil) }
+        onboardingOverlay?.removeFromSuperview()
+        onboardingOverlay = nil
+        var failures = 0
+        func check(_ ok: Bool, _ label: String) {
+            if !ok { failures += 1 }
+            fputs("[PURE_THEMES_QA \(ok ? "PASS" : "FAIL")] \(label)\n", stderr)
+        }
+        func settle() async {
+            try? await Task.sleep(for: .milliseconds(320))
+            root.layoutSubtreeIfNeeded()
+        }
+        func contrastRatio(_ fg: Color, _ bg: Color) -> Double {
+            func lum(_ color: Color) -> Double {
+                guard let c = NSColor(color).usingColorSpace(.sRGB) else { return 0 }
+                func lin(_ v: CGFloat) -> Double {
+                    let d = Double(v)
+                    return d <= 0.04045 ? d / 12.92 : pow((d + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * lin(c.redComponent) + 0.7152 * lin(c.greenComponent) + 0.0722 * lin(c.blueComponent)
+            }
+            let l1 = lum(fg), l2 = lum(bg)
+            return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        }
+
+        _ = try? dispatch("setConfig", ["material", "translucent"])
+        _ = try? dispatch("setConfig", ["chromeTranslucency", "0.76"])
+        _ = try? dispatch("setConfig", ["chromeGrainAmount", "0.60"])
+
+        // 1. Soft White
+        check(validatePreference("colorScheme", "softWhite"), "softWhite preference validates")
+        _ = try? dispatch("setConfig", ["colorScheme", "softWhite"])
+        await settle()
+        let swPalette = ChromePalette(dark: false, accent: browserState.accentColor, surfaceVariant: browserState.surfaceVariant)
+        check(window.appearance?.name == .aqua, "softWhite sets NSWindow.appearance = .aqua")
+        check(browserState.surfaceVariant == .softWhite && browserState.usesPureSurface, "softWhite sets browserState.surfaceVariant")
+        check(browserState.chromeBackdropTranslucency == 0 && chromeBackdrop.isHidden, "softWhite suppresses translucency and chromeBackdrop")
+        check(swPalette.canvas.toHex() == "#F7F7F5" && swPalette.chrome.toHex() == "#F6F6F4" && swPalette.surface.toHex() == "#FFFFFF",
+              "softWhite uses paper-white #F7F7F5/#F6F6F4 canvas and #FFFFFF elevated tiles")
+        check(contrastRatio(swPalette.text, swPalette.canvas) >= 12.0
+              && contrastRatio(swPalette.secondary, swPalette.canvas) >= 7.0
+              && contrastRatio(swPalette.muted, swPalette.canvas) >= 4.5
+              && contrastRatio(swPalette.text, swPalette.surface) >= 12.0,
+              "softWhite achieves WCAG AA+ contrast across canvas and elevated tiles")
+        saveQASnapshot("pure-themes-soft-white-newtab.png")
+
+        browserState.settingsSection = .appearance
+        openSettings()
+        await settle()
+        saveQASnapshot("pure-themes-soft-white-settings.png")
+        leaveSettings()
+        await settle()
+
+        // 2. Pure Black
+        check(validatePreference("colorScheme", "pureBlack"), "pureBlack preference validates")
+        _ = try? dispatch("setConfig", ["colorScheme", "pureBlack"])
+        await settle()
+        let pbPalette = ChromePalette(dark: true, accent: browserState.accentColor, surfaceVariant: browserState.surfaceVariant)
+        check(window.appearance?.name == .darkAqua, "pureBlack sets NSWindow.appearance = .darkAqua")
+        check(browserState.surfaceVariant == .pureBlack && browserState.usesPureSurface, "pureBlack sets browserState.surfaceVariant")
+        check(browserState.chromeBackdropTranslucency == 0 && chromeBackdrop.isHidden, "pureBlack suppresses translucency and chromeBackdrop")
+        check(pbPalette.canvas.toHex() == "#000000" && pbPalette.chrome.toHex() == "#000000",
+              "pureBlack uses true #000000 canvas and chrome")
+        check(contrastRatio(pbPalette.text, pbPalette.canvas) >= 15.0
+              && contrastRatio(pbPalette.secondary, pbPalette.canvas) >= 7.0
+              && contrastRatio(pbPalette.muted, pbPalette.canvas) >= 4.5,
+              "pureBlack achieves WCAG AA+ contrast on #000000")
+        saveQASnapshot("pure-themes-pure-black-newtab.png")
+
+        browserState.settingsSection = .appearance
+        openSettings()
+        await settle()
+        saveQASnapshot("pure-themes-pure-black-settings.png")
+        leaveSettings()
+        await settle()
+
+        // 3. Per-space switch persistence & accentForeground contrast
+        if let other = browserState.spaces.first(where: { $0.id != spaceID }) {
+            let firstSpace = spaceID
+            selectSpace(other.id)
+            _ = try? dispatch("setConfig", ["colorScheme", "softWhite"])
+            await settle()
+            check(window.appearance?.name == .aqua && browserState.surfaceVariant == .softWhite, "Second space adopts softWhite")
+            selectSpace(firstSpace)
+            await settle()
+            check(window.appearance?.name == .darkAqua && browserState.surfaceVariant == .pureBlack, "First space restores pureBlack")
+        }
+
+        let whiteAccentPalette = ChromePalette(dark: false, accent: Color(hex: "#F6F6F4")!, surfaceVariant: .softWhite)
+        let blackAccentPalette = ChromePalette(dark: true, accent: Color(hex: "#000000")!, surfaceVariant: .pureBlack)
+        check(contrastRatio(whiteAccentPalette.accentForeground, whiteAccentPalette.visibleAccent) >= 4.5
+              && contrastRatio(blackAccentPalette.accentForeground, blackAccentPalette.visibleAccent) >= 4.5,
+              "Selection foreground remains legible even for extreme accent colors")
+
+        fputs("[PURE_THEMES_QA_SUMMARY] failed=\(failures)\n", stderr)
+    }
+    #endif
 
     @MainActor
     private func runAppearanceQA() async {
