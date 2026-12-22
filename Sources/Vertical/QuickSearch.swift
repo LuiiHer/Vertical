@@ -14,7 +14,7 @@ struct QuickSearchShortcut: Equatable, Identifiable, Sendable {
     var domain: String { Self.templateComponents(template)?.host ?? "" }
 
     static let builtIns = [
-        builtIn("ChatGPT", ["gpt", "chatgpt"], "https://chatgpt.com/?q={query}", 0x10A37F),
+        builtIn("ChatGPT", ["gpt", "chatgpt", "chat"], "https://chatgpt.com/?q={query}", 0x10A37F),
         builtIn("YouTube", ["yt", "youtube"], "https://www.youtube.com/results?search_query={query}", 0xFF0033),
         builtIn("GitHub", ["gh", "github"], "https://github.com/search?q={query}", 0x24292F),
         builtIn("Wikipedia", ["wiki", "wikipedia"], "https://en.wikipedia.org/w/index.php?search={query}", 0x3366CC),

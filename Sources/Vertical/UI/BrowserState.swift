@@ -432,7 +432,7 @@ public final class BrowserState {
     var preferences: [String: String] = [:]
     var customQuickSearchShortcuts: [QuickSearchShortcut] = []
     var quickSearchCatalog: QuickSearchCatalog?
-    var quickSearchBangsEnabled: Bool { preferences[QuickSearchShortcut.bangsKey] != "false" }
+    var quickSearchBangsEnabled: Bool { preferences[QuickSearchShortcut.bangsKey] == "true" }
     var activeQuickSearch: QuickSearchShortcut?
     @ObservationIgnored var commandBarFieldFocused = false
     var quickSearchEnabled: Bool { preferences[QuickSearchShortcut.enabledKey] != "false" }

@@ -1166,7 +1166,7 @@
 "Motor de búsqueda y atajos de la barra de comandos." = "Search engine and Command Bar shortcuts.";
 "Búsqueda rápida con Tab" = "Quick Search with Tab";
 "Atajos con !bang" = "!bang shortcuts";
-"Pulsa Tab después de una palabra clave o escribe !yt antes o después de la consulta." = "Press Tab after a keyword or type !yt before or after a query.";
+"Escribe una palabra clave como gpt o yt y pulsa Tab." = "Type a keyword like gpt or yt and press Tab.";
 "Catálogo no disponible" = "Catalog unavailable";
 "Cargando catálogo…" = "Loading catalog…";
 "Buscar por palabra clave, nombre o dominio" = "Find by keyword, name, or domain";

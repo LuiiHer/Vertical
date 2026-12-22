@@ -80,6 +80,8 @@ enum QuickSearchChecks {
         let catalog = try QuickSearchCatalog(data: data)
         precondition(catalog.shortcutCount > 10_000 && catalog.keywordCount > 13_000)
         precondition(catalog.exact("gh")?.template == builtIns[2].template)
+        precondition(catalog.exact("CHAT") == builtIns[0])
+        precondition(catalog.suggestions("chat", custom: []).first?.shortcut == builtIns[0])
         precondition(catalog.exact("5")?.domain == "fiverr.com")
         precondition(catalog.bang("vector assets !5")?.query == "vector assets")
         precondition(catalog.search("fiverr.com").first?.name == "Fiverr")

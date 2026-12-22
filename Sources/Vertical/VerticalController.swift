@@ -4405,7 +4405,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences["nowPlayingShowProgress"] = (config["nowPlayingShowProgress"] as? Bool ?? true) ? "true" : "false"
         displayedPreferences[NowPlayingStyle.preference] = NowPlayingStyle.resolved(config[NowPlayingStyle.preference] as? String).rawValue
         displayedPreferences[QuickSearchShortcut.enabledKey] = String(config[QuickSearchShortcut.enabledKey] as? Bool ?? true)
-        displayedPreferences[QuickSearchShortcut.bangsKey] = String(config[QuickSearchShortcut.bangsKey] as? Bool ?? true)
+        displayedPreferences[QuickSearchShortcut.bangsKey] = String(config[QuickSearchShortcut.bangsKey] as? Bool ?? false)
         let customEntries = config[QuickSearchShortcut.customKey] as? [[String: String]] ?? []
         if bState.customQuickSearchShortcuts.map(\.configEntry) != customEntries {
             let shortcuts = QuickSearchShortcut.customShortcuts(from: customEntries)

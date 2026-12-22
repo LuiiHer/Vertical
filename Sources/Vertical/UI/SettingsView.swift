@@ -296,8 +296,7 @@ struct SettingsView: View {
             cardContainer {
                 VStack(alignment: .leading, spacing: 6) {
                     preferenceToggle(tr("Búsqueda rápida con Tab"), key: QuickSearchShortcut.enabledKey, defaultValue: true)
-                    preferenceToggle(tr("Atajos con !bang"), key: QuickSearchShortcut.bangsKey, defaultValue: true)
-                    Text(tr("Pulsa Tab después de una palabra clave o escribe !yt antes o después de la consulta."))
+                    Text(tr("Escribe una palabra clave como gpt o yt y pulsa Tab."))
                         .font(.system(size: 12))
                         .foregroundStyle(palette.secondary)
                 }
@@ -367,6 +366,9 @@ struct SettingsView: View {
                     }
                 }
             }
+            cardContainer {
+                preferenceToggle(tr("Atajos con !bang"), key: QuickSearchShortcut.bangsKey, defaultValue: false)
+            }
         }
         .task(id: catalogSearch) { [input = catalogSearch] in
             let catalog: QuickSearchCatalog?
@@ -413,7 +415,7 @@ struct SettingsView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Text(shortcut.keywords.map { "!" + $0 }.joined(separator: ", "))
+            Text(shortcut.keywords.joined(separator: ", "))
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(palette.secondary)
                 .lineLimit(1)
