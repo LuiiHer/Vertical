@@ -38,6 +38,11 @@ enum QuickSearchChecks {
         precondition(components.fragment == nil)
         precondition(shortcut.destination(for: "") == nil)
 
+        let gemini = featured.exact("gemini")!.request(for: query)!
+        precondition(gemini.url?.absoluteString == "https://gemini.google.com/prompt")
+        precondition(gemini.value(forHTTPHeaderField: "X-Omnibox-Gemini") == "caf%C3%A9%20%E2%98%95%3F%26%23%2B%25%3D%2F")
+        precondition(shortcut.request(for: query)?.allHTTPHeaderFields?.isEmpty != false)
+
         let custom = QuickSearchShortcut.custom(id: UUID().uuidString, name: "Docs", keyword: " DOC ",
                                                template: "https://example.com:443/find/{query}?source=vertical")!
         precondition(custom.destination(for: query)?.host == "example.com")

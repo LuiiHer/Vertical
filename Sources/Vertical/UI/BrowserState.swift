@@ -282,7 +282,7 @@ enum CommandDestination: Equatable {
     case history(url: String)
     case input(String)
     case quickSearchSuggestion(QuickSearchShortcut)
-    case quickSearch(URL)
+    case quickSearch(URLRequest)
     case space(String)
     case action(String)
 

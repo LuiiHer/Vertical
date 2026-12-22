@@ -659,10 +659,10 @@ struct CommandBarView: View {
     }
 
     private func submitQuickSearch(_ shortcut: QuickSearchShortcut, query: String, forceNewTab: Bool) {
-        guard let url = shortcut.destination(for: query) else { return }
+        guard let request = shortcut.request(for: query) else { return }
         choose(CommandItem(id: "quick-search-submit", title: shortcut.name, subtitle: "",
                            icon: "magnifyingglass", category: tr("Búsqueda rápida"),
-                           destination: .quickSearch(url)), forceNewTab: forceNewTab)
+                           destination: .quickSearch(request)), forceNewTab: forceNewTab)
     }
 
     private func choose(_ item: CommandItem, forceNewTab: Bool) {

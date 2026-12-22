@@ -103,6 +103,17 @@ struct QuickSearchShortcut: Equatable, Identifiable, Sendable {
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
+    func request(for query: String) -> URLRequest? {
+        guard let url = destination(for: query) else { return nil }
+        guard id == "gemini",
+              let prompt = query.addingPercentEncoding(withAllowedCharacters: Self.queryCharacters),
+              let endpoint = URL(string: "https://gemini.google.com/prompt") else { return URLRequest(url: url) }
+        // Gemini's omnibox endpoint receives the prompt in a request header.
+        var request = URLRequest(url: endpoint)
+        request.setValue(prompt, forHTTPHeaderField: "X-Omnibox-Gemini")
+        return request
+    }
+
     func destination(for query: String) -> URL? {
         guard let encoded = query.addingPercentEncoding(withAllowedCharacters: Self.queryCharacters),
               !encoded.isEmpty else { return nil }

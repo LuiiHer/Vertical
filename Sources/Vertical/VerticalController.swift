@@ -3220,7 +3220,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     private func addTab(_ url: String, pinned: Bool = false, space: String? = nil, favorite: String? = nil,
-                        existingConfiguration: WKWebViewConfiguration? = nil, active: Bool = true) -> Tab {
+                        existingConfiguration: WKWebViewConfiguration? = nil, active: Bool = true,
+                        initialRequest: URLRequest? = nil) -> Tab {
         let title = url == newTabURL ? "Nueva pestaña" : url == settingsURL ? "Ajustes" : url == cardsURL ? "Tarjetas del Espacio" : url
         let targetSpace = space ?? spaceID
         var model: JSON = ["id": UUID().uuidString, "spaceId": targetSpace, "url": url,
@@ -3237,9 +3238,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         tabs.append(tab)
         if active {
-            activate(tab)
+            activate(tab, initialRequest: initialRequest)
         } else if navigableTabURL(url) != nil {
-            loadIfNeeded(tab)
+            loadIfNeeded(tab, initialRequest: initialRequest)
             changedCoalesced()
         } else {
             changedCoalesced()
@@ -3247,7 +3248,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         return tab
     }
 
-    private func navigate(_ value: String) throws {
+    private func navigate(_ value: String, initialRequest: URLRequest? = nil) throws {
         dismissPageFind(restoreFocus: false)
         guard let tab = active else { throw BridgeFailure.invalid }
         if tab.localPDF != nil {
@@ -3274,7 +3275,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         } else {
             browserState.focusTarget = .none
         }
-        loadIfNeeded(tab)
+        loadIfNeeded(tab, initialRequest: initialRequest)
         if shell == nil {
             if browserState.activeTabId != tab.id { browserState.activeTabId = tab.id }
             if browserState.activeSpaceId != spaceID { browserState.activeSpaceId = spaceID }
@@ -3288,7 +3289,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
-    private func activate(_ tab: Tab) {
+    private func activate(_ tab: Tab, initialRequest: URLRequest? = nil) {
         if active !== tab {
             if let web = active?.web { cancelElementPicker(on: web) }
             dismissPageFind(restoreFocus: false)
@@ -3340,7 +3341,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     && $0.url == ($1.data["url"] as? String ?? "")
             }
         let settingsChanged = settings || browserState.isSettingsOpen || (prev?.data["url"] as? String == settingsURL)
-        loadIfNeeded(tab)
+        loadIfNeeded(tab, initialRequest: initialRequest)
         if shell == nil {
             pendingPushCoalesced = false
             layout()
@@ -3493,7 +3494,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }.prefix(limit).map { $0 }
     }
 
-    private func loadIfNeeded(_ tab: Tab) {
+    private func loadIfNeeded(_ tab: Tab, initialRequest: URLRequest? = nil) {
         guard !tab.loaded, let address = tab.data["url"] as? String, let url = navigableTabURL(address) else { return }
         let tabSpace = (tab.data["spaceId"] as? String) ?? spaceID
         if tab.web == nil { bindWebView(makeExternalWebView(forSpace: tabSpace), to: tab) }
@@ -3507,13 +3508,13 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             applyContentRules(for: url, in: web)
             web.interactionState = state
         } else {
-            let navigation = loadExternal(url, in: web)
+            let navigation = loadExternal(url, in: web, initialRequest: initialRequest)
             if restoringSavedPage { tab.sessionRestoreNavigation = navigation }
         }
     }
 
     @discardableResult
-    private func loadExternal(_ url: URL, in web: WKWebView) -> WKNavigation? {
+    private func loadExternal(_ url: URL, in web: WKWebView, initialRequest: URLRequest? = nil) -> WKNavigation? {
         prepareUserAgent(for: url, in: web)
         if externalURL(url.absoluteString) != nil {
             applyContentRules(for: url, in: web)
@@ -3538,7 +3539,8 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 </main></html>
                 """, baseURL: url)
         } else {
-            return web.load(URLRequest(url: url))
+            let request = initialRequest.flatMap { $0.url == url ? $0 : nil } ?? URLRequest(url: url)
+            return web.load(request)
         }
     }
 
@@ -9483,13 +9485,15 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             } else {
                 _ = addTab(url, space: URL(string: url).flatMap { routedSpace(for: $0) })
             }
-        case .quickSearch(let url):
+        case .quickSearch(let request):
+            guard let url = request.url else { return }
             let route = routedSpace(for: url)
             if !forceNewTab && active?.data["url"] as? String == newTabURL && split == nil
                 && (route == nil || route == spaceID) {
-                navigateActiveTab(to: url.absoluteString)
+                do { try navigate(url.absoluteString, initialRequest: request) }
+                catch { NSSound.beep() }
             } else {
-                _ = addTab(url.absoluteString, space: route)
+                _ = addTab(url.absoluteString, space: route, initialRequest: request)
             }
         case .quickSearchSuggestion:
             break
