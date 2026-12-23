@@ -5,29 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical Alpha Native</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Sun, 20 Dec 2026 10:05:35 -0400</pubDate>
-            <sparkle:version>51</sparkle:version>
+            <pubDate>Wed, 23 Dec 2026 11:34:08 -0400</pubDate>
+            <sparkle:version>52</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 · Build 51</h2>
-<h3>English</h3><ul>
-<li>The two-row Now Playing mini player uses Liquid Glass on macOS 26 and respects Reduce Transparency. Cycle through playing tabs, seek by 10 seconds, mute or dismiss playback, and customize the player in Settings → Appearance. (#31)</li>
-<li>After pausing from the sidebar, resume playback directly on the webpage. (#33)</li>
-<li>Save Gemini and embedded blob images through the tab’s WebKit session. Downloads report completion after Vertical verifies the saved file contains data. (#32)</li>
-</ul>
-<p>For Apple silicon Macs running macOS 14 or later. The DMG is for manual installation. The ZIP is the Sparkle update archive.</p>
-<h3>Español</h3><ul>
-<li>El minirreproductor Now Playing tiene dos filas, usa Liquid Glass en macOS 26 y respeta Reducir transparencia. Cambia de pestaña en reproducción, salta 10 segundos, silencia o cierra el reproductor y personalízalo en Ajustes → Apariencia. (#31)</li>
-<li>Tras pausar desde la barra lateral, reanuda la reproducción en la página. (#33)</li>
-<li>Guarda imágenes blob de Gemini y de marcos incrustados desde la sesión WebKit de la pestaña. Vertical confirma la descarga cuando el archivo contiene datos. (#32)</li>
-</ul>
-<p>Para Mac con Apple silicon y macOS 14 o posterior. Usa el DMG para la instalación manual. El ZIP es el archivo de actualización de Sparkle.</p>
-]]></description>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build51/Vertical-0.1.0-build51-arm64.zip" length="20350470" type="application/octet-stream" sparkle:edSignature="2WivmdwqcfmmBDLOJab31+zlUAEqPv8rSPlOPDTYWoaWg3aCxEXd2xjVaMi5/YwYLb4tuLTR5Y0ARwInWE86Cg=="></enclosure>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 Build 52</h2><ul><li>Soft White and Pure Black. Choose paper-white or true black browser chrome. Both modes turn off blur and grain. The New Tab Color popover places them at the end of the swatch row and shows when the effects are off.</li><li>Quick Search with Tab. Type a keyword like chat, yt, or gh, press Tab, then enter your query. The offline catalog covers 10,495 destinations and 13,185 keywords. Settings → Search has a short guide and lets you add custom shortcuts. See the [User Guide](https://github.com/LuiiHer/Vertical/blob/v0.1.0-build52/USER_GUIDE.md#quick-search).</li><li>Gemini prompts. The Gemini shortcut now sends your prompt when you press Enter.</li><li>uBlock Origin Lite. This build bundles the redistributable variant with 42 audited rulesets. The core filtering lists remain included.</li></ul><p>Offline shortcut catalog adapted from <a href="https://github.com/imputnet/helium-services">Helium</a> and <a href="https://github.com/kagisearch/bangs">Kagi Search</a> (MIT).</p>]]></description>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build52/Vertical-0.1.0-build52-arm64.zip" length="20754592" type="application/octet-stream" sparkle:edSignature="ANb//8+nCwZebVEmJKLEE044gDehS0Cm/t8EhDlbXdXQF2+XVYZh9pLWbApGMSrJepHD37Q+qYmgKPztBgqDDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bTgrfIOZe0Rkz5rZwqGLvIwBJG26fuey2i4AgYhI2gnZGklsKQ9FHp4pgwznfyWX8K9csEPtH5eC1lbcEztICQ==
-length: 2615
+edSignature: JYyhiWSp5J388jLH+UI22qzQ6widrfYmEu2v6hZf6qojObbDbR3DkOgYoaE2BojBKgOJ7zbi7JUtiYz46FEYCg==
+length: 2244
 -->
