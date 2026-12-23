@@ -4,7 +4,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 
 ## Release & distribution status (`0.1.0` public source vs binary DMG)
 
-[Build 51](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build51) is the current public Apple silicon DMG (Developer ID signed and notarized). See [installation](INSTALLATION.md) for the current download and macOS requirements.
+[Build 52](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build52) is the current public Apple silicon DMG (Developer ID signed and notarized). See [installation](INSTALLATION.md) for the current download and macOS requirements.
 
 | Area | Current evidence & open items |
 | --- | --- |
@@ -17,7 +17,7 @@ Vertical is experimental software. This list includes reported behavior, measure
 | Source provenance & uBOL GPL compliance | `Extensions/uBOL-Redistributable` provides a GPL-3.0-clean 42-ruleset uBOL build (`--with-redistributable-ubol`, excluding 9 license-incompatible or unverified regional lists; see [LICENSE_AUDIT.md](Extensions/uBOL-Redistributable/LICENSE_AUDIT.md)). The full 51-ruleset upstream Safari archive `2026.1127.1828` (`d5d316ca...`, `Extensions/uBOL-Stock/build-stock.sh`) lacks committed filter-input snapshots and is excluded from public redistribution; clean offline source exports (`--without-ubol`) omit compiled uBOL binaries. |
 | Curated export exclusions | The curated public source export (`Scripts/release/export-clean-source.sh`) excludes private security report `docs/security-prelaunch-audit.md`, legacy `ui/` (36 React/Arc blobs), third-party `Resources/SiteIcons/` (6 brand PNGs), and unused experimental `docs/webkit-dnr-initiator-port.patch`. Vertical's own 13 icon/logo assets (`Resources/AppIcon.icns`, `Resources/AppIcons/*`, `Resources/NewTabLogos/*`) are retained with `TRADEMARK.md`. |
 | Public Git history hygiene & destination | Full private development history stays private in `LuiiHer/vertical-webkit` (never rewrite or force-push). Curated history-free source snapshots target `LuiiHer/Vertical`. |
-| Distribution | The public Sparkle feed offers Build 51 (Developer ID signed and notarized, with EdDSA-signed enclosure and feed). Isolated QA validates the Developer ID B47 → B48 upgrade over Sparkle; wider live-user verification of the downloaded B48 DMG and HTTPS upgrade flow remains ongoing. |
+| Distribution | The public Sparkle feed offers Build 52 (Developer ID signed and notarized, with EdDSA-signed enclosure and feed). The isolated Sparkle fixture verified an install and relaunch from Build 51 to Build 52 with session preservation. The public feed and archive are signed with the production key. |
 
 ## Other limitations
 
