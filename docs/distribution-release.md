@@ -1,6 +1,6 @@
 # Vertical macOS Distribution & Updates Guide
 
-[Build 51](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build51) (`0.1.0`, `CFBundleVersion = 51`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) serves Build 51. The opt-in private local channel remains available for isolated local testing without affecting the public feed. See [installation](../INSTALLATION.md) for the public download.
+[Build 52](https://github.com/LuiiHer/Vertical/releases/tag/v0.1.0-build52) (`0.1.0`, `CFBundleVersion = 52`) is the current public Developer ID–signed and notarized Pre-Alpha DMG, and its public HTTPS Sparkle feed (`https://luiiher.github.io/Vertical/updates/appcast.xml`) serves Build 52. The opt-in private local channel remains available for isolated local testing without affecting the public feed. See [installation](../INSTALLATION.md) for the public download.
 
 ## 1. Versioning & Channels
 - **Marketing Version (`CFBundleShortVersionString`)**: strict numeric semver `X.Y.Z`, starting at `0.1.0` (`0.1.1` for patches, `0.2.0` for feature milestones).
