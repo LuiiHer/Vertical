@@ -1176,3 +1176,8 @@
 "Usa una URL HTTPS con {query} o %@." = "Usa una URL HTTPS con {query} o %@.";
 "Qué abre Vertical al iniciar." = "Qué abre Vertical al iniciar.";
 "%@ atajos · %@ palabras clave" = "%@ atajos · %@ palabras clave";
+"Desenfoque y granulado desactivados en este modo." = "Desenfoque y granulado desactivados en este modo.";
+"Abre una pestaña con ⌘T o la barra de comandos con ⌘K (⌘L según el diseño). Escribe gpt, chat, yt o gh y pulsa Tab. Escribe tu consulta y pulsa Enter." = "Abre una pestaña con ⌘T o la barra de comandos con ⌘K (⌘L según el diseño). Escribe gpt, chat, yt o gh y pulsa Tab. Escribe tu consulta y pulsa Enter.";
+"Pulsa Retroceso con la consulta vacía o Esc para quitar el chip." = "Pulsa Retroceso con la consulta vacía o Esc para quitar el chip.";
+"En Atajos personalizados, pulsa Añadir para crear tu propio atajo." = "En Atajos personalizados, pulsa Añadir para crear tu propio atajo.";
+"Guía de búsqueda rápida" = "Guía de búsqueda rápida";

@@ -50,9 +50,7 @@ struct SpatialThemeDial: View {
             HStack(spacing: 8) {
                 appearance("system", "sparkles", tr("Sistema"))
                 appearance("light", "sun.max", tr("Claro"))
-                appearanceSwatch("softWhite", Color(hex: SpatialThemeSwatches.softWhiteHex)!, tr("Blanco suave"))
                 appearance("dark", "moon", tr("Oscuro"))
-                appearanceSwatch("pureBlack", Color.black, tr("Negro puro"))
             }
             .frame(maxWidth: .infinity)
             .overlay(alignment: .trailing) {
@@ -100,16 +98,23 @@ struct SpatialThemeDial: View {
                 onSelectAppearance: { mode in onPreference(AppearanceMode.preference, mode) }
             )
 
-            HStack(spacing: 18) {
-                surfaceControl
-                grainControl
+            if let mode = state.preferences[AppearanceMode.preference].flatMap(AppearanceMode.init(rawValue:)),
+               mode.isPureSurface {
+                Label(tr("Desenfoque y granulado desactivados en este modo."), systemImage: "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: 18) {
+                    surfaceControl
+                    grainControl
+                }
+                .padding(.top, 3)
             }
-            .padding(.top, 3)
         }
         .onChange(of: state.activeSpaceId) { selected = 0 }
     }
-
-    @Environment(\.colorScheme) private var colorScheme
 
     private func appearance(_ value: String, _ symbol: String, _ label: String) -> some View {
         let active = state.preferences["colorScheme"] == value
@@ -117,23 +122,6 @@ struct SpatialThemeDial: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(active ? Color.primary : .secondary)
-                .frame(width: 30, height: 28)
-                .background(.primary.opacity(active ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    private func appearanceSwatch(_ value: String, _ fill: Color, _ label: String) -> some View {
-        let active = state.preferences["colorScheme"] == value
-        let ringColor = colorScheme == .dark ? Color.white.opacity(0.45) : Color.black.opacity(0.32)
-        return Button { onPreference("colorScheme", value) } label: {
-            Circle()
-                .fill(fill)
-                .frame(width: 15, height: 15)
-                .overlay(Circle().strokeBorder(ringColor, lineWidth: 1))
                 .frame(width: 30, height: 28)
                 .background(.primary.opacity(active ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
         }

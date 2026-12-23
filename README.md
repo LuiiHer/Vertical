@@ -43,6 +43,8 @@ Built with Swift, AppKit, SwiftUI, and WebKit. No Electron shell. No Vertical ac
 
 ### Everyday browsing
 
+- [Quick Search](USER_GUIDE.md#quick-search) with Tab chips, an offline shortcut catalog, and custom keywords.
+- [Soft White and Pure Black](USER_GUIDE.md#soft-white-and-pure-black) turn off chrome blur and grain.
 - Session restoration, local history, and configurable idle-tab hibernation (`⌥⇧H`).
 - Native downloads, Find in Page (`⌘F`), PDF viewing, printing (`⌘P`), and Picture-in-Picture (`⇧⌘P`).
 - Local browser migration and credential storage.
