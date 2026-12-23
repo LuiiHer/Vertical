@@ -296,9 +296,7 @@ struct SettingsView: View {
             cardContainer {
                 VStack(alignment: .leading, spacing: 6) {
                     preferenceToggle(tr("Búsqueda rápida con Tab"), key: QuickSearchShortcut.enabledKey, defaultValue: true)
-                    Text(tr("Escribe una palabra clave como gpt o yt y pulsa Tab."))
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.secondary)
+                    quickSearchGuide
                 }
             }
             cardContainer {
@@ -393,6 +391,21 @@ struct SettingsView: View {
                 .background(palette.isPureSurface ? palette.canvas : Color(nsColor: .windowBackgroundColor))
                 .foregroundStyle(palette.isPureSurface ? palette.text : .primary)
         }
+    }
+
+    private var quickSearchGuide: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("Abre una pestaña con ⌘T o la barra de comandos con ⌘K (⌘L según el diseño). Escribe gpt, chat, yt o gh y pulsa Tab. Escribe tu consulta y pulsa Enter."))
+            Text(tr("Pulsa Retroceso con la consulta vacía o Esc para quitar el chip."))
+            Text(tr("En Atajos personalizados, pulsa Añadir para crear tu propio atajo."))
+            Link(tr("Guía de búsqueda rápida"),
+                 destination: URL(string: "https://github.com/LuiiHer/Vertical/blob/main/USER_GUIDE.md#quick-search")!)
+                .foregroundStyle(palette.visibleAccent)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(palette.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 3)
     }
 
     private func editQuickSearch(_ shortcut: QuickSearchShortcut, keyword: String) {

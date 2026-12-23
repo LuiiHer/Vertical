@@ -39,6 +39,10 @@ Vertical offers five native window layouts in **Settings → Appearance** (`⌘,
 
 You can also customize **Sidebar Side** (Left/Right), **Expand on Hover**, **Address Field Position** (Toolbar or Sidebar), **Material** (Solid or Translucent / Liquid Glass on macOS 26), **Page Corner Radius**, and **Color Scheme** (including per-Space scheduled light/dark appearance).
 
+### Soft White and Pure Black
+
+Choose **Soft White** for a paper-white surface or **Pure Black** for a true black surface. Both modes turn off blur and grain effects in Vertical's chrome. Find them in **Settings → Appearance** or at the end of the swatch row in the New Tab **Color** popover.
+
 ---
 
 ## 2. Spaces
@@ -75,6 +79,17 @@ You can also customize **Sidebar Side** (Left/Right), **Expand on Hover**, **Add
 - **Find in Page (`⌘F`):** Native WebKit page search.
 - **Picture-in-Picture (`⇧⌘P`):** Detach supported video into a native floating macOS PiP window.
 - **Vertical Grab (`⌥⌘G`):** Toggle Vertical Grab capture mode and open the Space-scoped Grab Shelf from the Navigation menu.
+
+### Quick Search
+
+Open a new tab with `⌘T` or open the Command Bar with `⌘K`. In layouts where `⌘L` opens the Command Bar, it works here too. If `⌘L` focuses the address field, use `⌘K`.
+
+1. Type a keyword such as `gpt`, `chat`, `yt`, or `gh` and press **Tab** to create a chip.
+2. Type your query and press **Enter**. Press **Backspace** with an empty query or **Esc** to remove the chip.
+
+The offline catalog contains **10,495 destinations and 13,185 keywords**. Both `gpt` and `chat` open ChatGPT. The `gemini` chip sends your prompt directly to Gemini using your web session.
+
+Find shortcuts by keyword, name, or domain under **Settings → Search**. Choose **Custom shortcuts → Add** to set your own keyword and HTTPS URL template. Put `{query}` where the query belongs. A custom shortcut can override a catalog keyword.
 
 ---
 
