@@ -12,10 +12,8 @@ struct AddressView: View {
     var focusRequestID: UUID = UUID()
     var shouldFocus: Bool = false
     var onEditing: (Bool) -> Void = { _ in }
-    @State private var text = ""
     @State private var nativeEditing = false
     @State private var securityOpen = false
-    @FocusState private var focused: Bool
 
     // Autocomplete state
     @State private var currentInputText: String = ""
@@ -63,73 +61,30 @@ struct AddressView: View {
             } else {
                 securityButton
             }
-            if minimal {
-                OriginAddressField(
-                    address: address == "vertical://newtab" ? "" : address,
-                    origin: displayedAddress,
-                    color: NSColor(palette.text),
-                    sidebar: sidebar,
-                    focusRequestID: focusRequestID,
-                    shouldFocus: shouldFocus,
-                    onEditing: { editing in
-                        nativeEditing = editing
-                        onEditing(editing)
-                    },
-                    onSubmit: { submit($0) },
-                    onTextChange: { handleTextChange($0) },
-                    onBeginEditing: { handleBeginEditing($0) },
-                    onEndEditing: { handleEndEditing() },
-                    onMoveDown: { handleMoveDown() },
-                    onMoveUp: { handleMoveUp() },
-                    onEscape: { handleEscape() },
-                    onEnter: { handleEnter($0) }
-                )
-                .frame(height: 20)
-            } else {
-                TextField(sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección"), text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12, weight: sidebar ? .regular : .medium))
-                    .multilineTextAlignment(focused || sidebar ? .leading : .center)
-                    .focused($focused)
-                    .onAppear {
-                        text = displayedAddress
-                        if shouldFocus { requestFocus() }
-                    }
-                    .onChange(of: focusRequestID) {
-                        if shouldFocus { requestFocus() }
-                    }
-                    .onChange(of: address) { if !focused { text = displayedAddress } }
-                    .onChange(of: focused) {
-                        if focused {
-                            onEditing(true)
-                            text = (address == "vertical://newtab" || host.isEmpty) ? "" : address
-                            handleBeginEditing(text)
-                        } else {
-                            handleEndEditing()
-                            text = displayedAddress
-                        }
-                    }
-                    .onChange(of: text) {
-                        if focused { handleTextChange(text) }
-                    }
-                    .onKeyPress(.downArrow) {
-                        if handleMoveDown() { return .handled }
-                        return .ignored
-                    }
-                    .onKeyPress(.upArrow) {
-                        if handleMoveUp() { return .handled }
-                        return .ignored
-                    }
-                    .onDisappear { if focused { handleEndEditing() } }
-                    .onExitCommand {
-                        if !handleEscape() {
-                            focused = false
-                        }
-                    }
-                    .onSubmit {
-                        _ = handleEnter(text)
-                    }
-            }
+            OriginAddressField(
+                address: minimal || !host.isEmpty ? (address == "vertical://newtab" ? "" : address) : "",
+                origin: displayedAddress,
+                color: NSColor(palette.text),
+                sidebar: sidebar,
+                minimal: minimal,
+                focusRequestID: focusRequestID,
+                state: state,
+                shouldFocus: shouldFocus,
+                onEditing: { editing in
+                    nativeEditing = editing
+                    onEditing(editing)
+                },
+                onSubmit: { submit($0) },
+                onTextChange: { handleTextChange($0) },
+                onBeginEditing: { handleBeginEditing($0) },
+                onEndEditing: { handleEndEditing() },
+                onMoveDown: { handleMoveDown() },
+                onMoveUp: { handleMoveUp() },
+                onEscape: { handleEscape() },
+                onEnter: { handleEnter($0) }
+            )
+            .frame(height: 20)
+            .id(minimal)
             if !sidebar {
                 Color.clear.frame(width: 16, height: 1).accessibilityHidden(true)
             }
@@ -138,8 +93,8 @@ struct AddressView: View {
         .frame(height: sidebar ? 30 : compactHeight ? 22 : 28)
         .foregroundStyle(palette.text)
         .background(palette.surface, in: .rect(cornerRadius: sidebar ? 12 : 8))
-        .overlay(RoundedRectangle(cornerRadius: sidebar ? 12 : 8).strokeBorder((focused || nativeEditing) ? palette.visibleAccent : palette.border))
-        .overlay(alignment: .top) {
+        .overlay(RoundedRectangle(cornerRadius: sidebar ? 12 : 8).strokeBorder(nativeEditing ? palette.visibleAccent : palette.border))
+        .background(alignment: .top) {
             if isShowingAutocomplete && !suggestions.isEmpty {
                 AddressAutocompletePanelView(
                     suggestions: suggestions,
@@ -156,6 +111,9 @@ struct AddressView: View {
                     }
                 )
                 .frame(maxWidth: sidebar ? .infinity : 384)
+                .background(WindowViewMarker(onAttach: { state?.addressSuggestionSurface = $0 }, onDetach: { view in
+                    if state?.addressSuggestionSurface === view { state?.addressSuggestionSurface = nil }
+                }))
                 .offset(y: (sidebar ? 30 : compactHeight ? 22 : 28) + 4)
                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
@@ -231,13 +189,18 @@ struct AddressView: View {
     private func submit(_ target: String) {
         isShowingAutocomplete = false
         selectedIndex = -1
-        focused = false
         onEditing(false)
         onSubmit(target)
     }
 
-    private func requestFocus() {
-        DispatchQueue.main.async { focused = true }
+    static func endNormalEditing(outside event: NSEvent, field: NSControl?, suggestions: NSView?) {
+        guard let window = event.window,
+              let editor = window.firstResponder as? NSTextView,
+              let field, field.window === window, field.currentEditor() === editor,
+              !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return }
+        if let suggestions, suggestions.window === window,
+           suggestions.bounds.contains(suggestions.convert(event.locationInWindow, from: nil)) { return }
+        window.makeFirstResponder(nil)
     }
 
     private var securityButton: some View {
@@ -269,7 +232,9 @@ private struct OriginAddressField: NSViewRepresentable {
     let origin: String
     let color: NSColor
     let sidebar: Bool
+    let minimal: Bool
     let focusRequestID: UUID
+    let state: BrowserState?
     let shouldFocus: Bool
     let onEditing: (Bool) -> Void
     let onSubmit: (String) -> Void
@@ -286,6 +251,7 @@ private struct OriginAddressField: NSViewRepresentable {
     func makeNSView(context: Context) -> Field {
         let field = Field(frame: .zero)
         field.stringValue = origin
+        field.setAccessibilityIdentifier(minimal ? "minimal-address-field" : "normal-address-field")
         field.onFocus = { [weak coordinator = context.coordinator] field in coordinator?.beginEditing(field) }
         field.isBordered = false
         field.drawsBackground = false
@@ -304,7 +270,7 @@ private struct OriginAddressField: NSViewRepresentable {
             field.textColor = color
             field.font = .systemFont(ofSize: 12, weight: sidebar ? .regular : .medium)
             field.placeholderString = sidebar ? tr("Escribir URL o buscar…") : tr("Buscar o escribir una dirección")
-            field.alignment = .center
+            field.alignment = !minimal && sidebar ? .left : .center
             if field.stringValue != origin { field.stringValue = origin }
         }
         if coordinator.lastRequest != focusRequestID {
@@ -323,6 +289,8 @@ private struct OriginAddressField: NSViewRepresentable {
     final class Field: NSTextField {
         var onFocus: ((Field) -> Void)?
 
+        override var mouseDownCanMoveWindow: Bool { false }
+
         override func becomeFirstResponder() -> Bool {
             guard super.becomeFirstResponder() else { return false }
             DispatchQueue.main.async { [weak self] in
@@ -332,6 +300,8 @@ private struct OriginAddressField: NSViewRepresentable {
             return true
         }
     }
+
+    @MainActor
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: OriginAddressField
@@ -345,7 +315,19 @@ private struct OriginAddressField: NSViewRepresentable {
             editing = true
             editor.alignment = .left
             editor.string = parent.address
-            editor.selectAll(nil)
+            if parent.minimal {
+                editor.selectAll(nil)
+            } else {
+                parent.state?.normalAddressField = field
+                let initialText = editor.string
+                // Let AppKit place the mouse caret before selecting this field's URL.
+                RunLoop.main.perform(inModes: [.default]) { [weak field, weak editor, weak state = parent.state] in
+                    guard let field, let editor, state == nil || state?.normalAddressField === field,
+                          field.currentEditor() === editor, field.window?.firstResponder === editor,
+                          editor.string == initialText else { return }
+                    editor.selectAll(nil)
+                }
+            }
             parent.onEditing(true)
             parent.onBeginEditing?(editor.string)
         }
@@ -353,7 +335,8 @@ private struct OriginAddressField: NSViewRepresentable {
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             editing = false
-            field.alignment = .center
+            if parent.state?.normalAddressField === field { parent.state?.normalAddressField = nil }
+            field.alignment = !parent.minimal && parent.sidebar ? .left : .center
             field.stringValue = parent.origin
             parent.onEditing(false)
             parent.onEndEditing?()

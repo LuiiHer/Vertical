@@ -556,6 +556,8 @@ public final class BrowserState {
 
     // Command Bar
     public var isCommandBarOpen: Bool = false
+    @ObservationIgnored weak var normalAddressField: NSControl?
+    @ObservationIgnored weak var addressSuggestionSurface: NSView?
     @ObservationIgnored weak var commandBarSurface: NSView?
 
     // Settings Tab / Page
