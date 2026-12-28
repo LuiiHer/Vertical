@@ -1316,6 +1316,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                     break
                 }
             }
+            if event.window === self.window, event.type == .leftMouseDown, self.browserState.addressEditing {
+                AddressView.endNormalEditing(outside: event, field: self.browserState.normalAddressField,
+                                             suggestions: self.browserState.addressSuggestionSurface)
+            }
             if event.window === self.window, event.type == .leftMouseDown || event.type == .rightMouseDown,
                self.browserState.isCommandBarOpen, self.window.attachedSheet == nil, self.trackedMenus == 0,
                let surface = self.browserState.commandBarSurface, surface.window === self.window,
