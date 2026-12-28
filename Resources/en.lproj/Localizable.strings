@@ -1181,3 +1181,13 @@
 "Pulsa Retroceso con la consulta vacía o Esc para quitar el chip." = "Press Backspace with an empty query or Esc to remove the chip.";
 "En Atajos personalizados, pulsa Añadir para crear tu propio atajo." = "Choose Custom shortcuts → Add to create your own.";
 "Guía de búsqueda rápida" = "Quick Search guide";
+"Motor de bloqueo" = "Blocking engine";
+"Automático (Escudo nativo salvo que uBOL esté activo)" = "Automatic (Native Shield unless uBOL is active)";
+"Vertical Shield nativo (adblock-rust)" = "Native Vertical Shield (adblock-rust)";
+"uBlock Origin Lite + base ligera" = "uBlock Origin Lite + lightweight baseline";
+"El bloqueo de anuncios y rastreadores está desactivado." = "Ad and tracker blocking is disabled.";
+"uBlock Origin Lite está activo; el filtrado nativo pesado se pausa para evitar doble bloqueo." = "uBlock Origin Lite is active; heavy native filtering is paused to avoid double blocking.";
+"Vertical Shield nativo activo (%d reglas WebKit y filtrado cosmético)." = "Native Vertical Shield active (%d WebKit rules and cosmetic filtering).";
+"Compilando reglas nativas de Vertical Shield en segundo plano…" = "Compiling native Vertical Shield rules in the background…";
+"Protección activa · uBlock Origin Lite" = "Protection On · uBlock Origin Lite";
+"Protección activa · Vertical Shield (adblock-rust)" = "Protection On · Vertical Shield (adblock-rust)";

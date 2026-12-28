@@ -732,6 +732,40 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
     }
 
     static let defaultAdblockerID = "ubol-stock-default"
+    static let cwsAdblockerID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
+
+    /// Returns true when bundled or CWS uBlock Origin Lite is enabled, loaded, and has access to `url`.
+    func isAdblockerActive(for url: URL) -> Bool {
+        for id in [Self.defaultAdblockerID, Self.cwsAdblockerID] {
+            guard let rec = extensionsData[id],
+                  (rec["enabled"] as? Bool ?? true),
+                  let ctx = contexts[id],
+                  ctx.isLoaded,
+                  ctx.hasAccess(to: url) else {
+                continue
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Returns true when bundled or CWS uBlock Origin Lite is enabled, loaded, and granted all-sites access.
+    func hasActiveAdblockerWithAllSitesAccess() -> Bool {
+        for id in [Self.defaultAdblockerID, Self.cwsAdblockerID] {
+            guard let rec = extensionsData[id],
+                  (rec["enabled"] as? Bool ?? true),
+                  let ctx = contexts[id],
+                  ctx.isLoaded else {
+                continue
+            }
+            let hosts = Set(rec["requestedPatterns"] as? [String] ?? [])
+                .union(rec["grantedOptionalPatterns"] as? [String] ?? [])
+            if hosts.contains("<all_urls>") || hosts.contains("*://*/*") {
+                return true
+            }
+        }
+        return false
+    }
 
     func needsFirstRunAdblockConsent() -> Bool {
         guard let rec = extensionsData[Self.defaultAdblockerID],

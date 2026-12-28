@@ -106,6 +106,7 @@ REQUIRED_FILES=(
     "licenses/Search-MIT.txt"
     "licenses/Vane-MIT.txt"
     "licenses/Sparkle-MIT.txt"
+    "licenses/adblock-rust-MPL-2.0.txt"
     "Resources/ContentRules-LICENSE.txt"
     "docs/dependency-provenance.md"
     "docs/release-component-inventory.md"

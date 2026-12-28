@@ -45,7 +45,7 @@ struct ShieldView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Bloqueo de rastreadores y anuncios"))
                             .font(.system(size: 12, weight: .medium))
-                        Text(state.shieldAdBlockEnabled ? tr("Protección activa") : tr("Protección desactivada"))
+                        Text(shieldSubtitle)
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }
@@ -109,6 +109,19 @@ struct ShieldView: View {
                         : Color.primary.opacity(0.1), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.2), radius: 16, x: 0, y: 8)
+    }
+
+    private var shieldSubtitle: String {
+        guard state.shieldAdBlockEnabled else {
+            return tr("Protección desactivada")
+        }
+        if state.shieldEngineMode == "ubol" || (state.shieldEngineMode == "auto" && state.shieldUbolActive) {
+            return tr("Protección activa · uBlock Origin Lite")
+        }
+        if state.shieldRustReady {
+            return tr("Protección activa · Vertical Shield (adblock-rust)")
+        }
+        return tr("Protección activa")
     }
 
     private func permissionRow(title: String, icon: String, key: String) -> some View {

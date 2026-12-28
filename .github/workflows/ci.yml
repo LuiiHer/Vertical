@@ -34,9 +34,17 @@ jobs:
       - name: Validate curated source snapshot (including docs and metadata)
         shell: bash
         run: bash Scripts/release/export-clean-source.sh --ref HEAD --output "$RUNNER_TEMP/vertical-source-export"
+      - name: Build and test VerticalShieldEngine (adblock-rust)
+        run: |
+          if [ -d "$HOME/.cargo/bin" ]; then export PATH="$HOME/.cargo/bin:$PATH"; fi
+          if command -v rustup >/dev/null 2>&1; then rustup target add aarch64-apple-darwin; fi
+          cargo test --locked --manifest-path Core/VerticalShieldEngine/Cargo.toml
+          bash Scripts/build-shield-engine.sh
       - name: Toolchain
         run: |
           xcodebuild -version
           swift --version
+          rustc --version
+          cargo --version
       - name: Compile native Swift target (no personal signing cert required)
         run: swift build -c release

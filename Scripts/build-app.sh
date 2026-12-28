@@ -231,6 +231,8 @@ if [ -n "$ubo_archive" ]; then
     build_args+=(-Xswiftc -DVERTICAL_UBO)
 fi
 
+bash Scripts/build-shield-engine.sh
+
 swift build ${build_args[@]+"${build_args[@]}"}
 bin_path="$(swift build ${build_args[@]+"${build_args[@]}"} --show-bin-path)"
 binary="$bin_path/Vertical"
@@ -267,11 +269,12 @@ cp -R Resources/AppIcons Resources/NewTabLogos "$app/Contents/Resources/"
 cp -R Resources/en.lproj Resources/es.lproj "$app/Contents/Resources/"
 cp Resources/ContentRules.json Resources/ContentRules-LICENSE.txt "$app/Contents/Resources/"
 cp Resources/QuickSearchCatalog.json Resources/QuickSearchCatalog-LICENSE.txt "$app/Contents/Resources/"
+python3 Scripts/prepare-shield-lists.py "$app/Contents/Resources/ShieldLists"
 
 legal="$app/Contents/Resources/Legal"
 mkdir -p "$legal/licenses"
 cp LICENSE COPYRIGHT.md THIRD_PARTY_NOTICES.md "$legal/"
-cp licenses/Search-MIT.txt licenses/Vane-MIT.txt licenses/Sparkle-MIT.txt "$legal/licenses/"
+cp licenses/Search-MIT.txt licenses/Vane-MIT.txt licenses/Sparkle-MIT.txt licenses/adblock-rust-MPL-2.0.txt "$legal/licenses/"
 cp docs/release-component-inventory.md "$legal/"
 if [ "$skip_ubol" -eq 1 ]; then
     printf '[BUILD] Omitting BundledExtensions/ubol-stock (--without-ubol): built-in OfflineContentRules (Resources/ContentRules.json) remains active.\n'

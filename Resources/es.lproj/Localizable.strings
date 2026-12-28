@@ -1181,3 +1181,13 @@
 "Pulsa Retroceso con la consulta vacía o Esc para quitar el chip." = "Pulsa Retroceso con la consulta vacía o Esc para quitar el chip.";
 "En Atajos personalizados, pulsa Añadir para crear tu propio atajo." = "En Atajos personalizados, pulsa Añadir para crear tu propio atajo.";
 "Guía de búsqueda rápida" = "Guía de búsqueda rápida";
+"Motor de bloqueo" = "Motor de bloqueo";
+"Automático (Escudo nativo salvo que uBOL esté activo)" = "Automático (Escudo nativo salvo que uBOL esté activo)";
+"Vertical Shield nativo (adblock-rust)" = "Vertical Shield nativo (adblock-rust)";
+"uBlock Origin Lite + base ligera" = "uBlock Origin Lite + base ligera";
+"El bloqueo de anuncios y rastreadores está desactivado." = "El bloqueo de anuncios y rastreadores está desactivado.";
+"uBlock Origin Lite está activo; el filtrado nativo pesado se pausa para evitar doble bloqueo." = "uBlock Origin Lite está activo; el filtrado nativo pesado se pausa para evitar doble bloqueo.";
+"Vertical Shield nativo activo (%d reglas WebKit y filtrado cosmético)." = "Vertical Shield nativo activo (%d reglas WebKit y filtrado cosmético).";
+"Compilando reglas nativas de Vertical Shield en segundo plano…" = "Compilando reglas nativas de Vertical Shield en segundo plano…";
+"Protección activa · uBlock Origin Lite" = "Protección activa · uBlock Origin Lite";
+"Protección activa · Vertical Shield (adblock-rust)" = "Protección activa · Vertical Shield (adblock-rust)";

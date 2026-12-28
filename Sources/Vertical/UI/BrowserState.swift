@@ -596,6 +596,10 @@ public final class BrowserState {
     public var shieldSiteHost: String = ""
     public var shieldTrackersBlocked: Int = 0
     public var shieldAdBlockEnabled: Bool = true
+    public var shieldEngineMode: String = "auto"
+    public var shieldUbolActive: Bool = false
+    public var shieldRustReady: Bool = false
+    public var shieldRustRuleCount: Int = 0
     public var shieldHttpsOnly: Bool = true
     public var shieldPermissions: [String: Bool] = [
         "camera": false,

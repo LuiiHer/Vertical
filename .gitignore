@@ -1,5 +1,6 @@
 .build/
 .build-*/
+Core/VerticalShieldEngine/target/
 .swiftpm/
 build/
 .checkpoint_react/
