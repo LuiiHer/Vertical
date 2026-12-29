@@ -197,6 +197,7 @@ final class Tab: NSObject {
     var hasCommittedInitialLoad = false
     var isColdRestored = false
     var sessionRestoreNavigation: WKNavigation?
+    var lastTerminationRecoveryAt: TimeInterval = 0
     var historyDocumentURL: String?
     var historyVisitTime: Double?
     var pausedOcclusionForPiP = false
@@ -954,14 +955,6 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if !privateBrowsing && !qa, let root = profile.root {
             _ = CrashRecovery.begin(in: root)
         }
-        VerticalShieldEngine.prepare(profile: profile) { [weak self] in
-            for window in Self.openWindows {
-                window.refreshContentRules()
-                window.syncBrowserState()
-            }
-            self?.refreshContentRules()
-            self?.syncBrowserState()
-        }
         if !privateBrowsing {
             historyStore = HistoryStore(directory: profile.root)
         }
@@ -1583,6 +1576,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             #endif
             WebExtensionHelper.shared.setup(profile: profile, dataStore: store)
             WebExtensionHelper.shared.onRegistryChanged = { [weak self] in
+                self?.prepareRustShieldEngineIfNeeded()
                 self?.refreshContentRules()
                 self?.syncBrowserState()
             }
@@ -1606,6 +1600,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             #endif
         }
         isRestoringSession = false
+        prepareRustShieldEngineIfNeeded()
         if let tab = active {
             if #available(macOS 15.4, *), !privateBrowsing, !WebExtensionHelper.shared.hasCompletedInitialRestore {
                 // Avoid cold-boot race where the restored active tab finishes loading before
@@ -1788,6 +1783,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         if CommandLine.arguments.contains("--qa-hibernation"), let fixture = persistenceQA {
             Task { @MainActor in await runHibernationQA(fixture) }
+        }
+        if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-blank-recovery"), let fixture = persistenceQA {
+            Task { @MainActor in await runBlankRecoveryQA(fixture) }
         }
         if CommandLine.arguments.contains("--qa-privacy-native"), let fixture = privacyQA, !privateBrowsing {
             Task { @MainActor in await runPrivacyNativeQA(fixture) }
@@ -3156,6 +3154,162 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         print("WEBKIT_ATTRIBUTION unavailable")
         NSApp.terminate(nil)
     }
+
+    @available(macOS 15.4, *)
+    @MainActor
+    private func runBlankRecoveryQA(_ fixture: PersistenceQA) async {
+        var passed = 0
+        var failed = 0
+        func check(_ cond: Bool, _ label: String) {
+            if cond { passed += 1 } else { failed += 1 }
+            fputs("[BLANK_RECOVERY_QA \(cond ? "PASS" : "FAIL")] \(label)\n", stderr)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+            fputs("[BLANK_RECOVERY_QA] timeout passed=\(passed) failed=\(failed + 1)\n", stderr)
+            NSApp.terminate(nil)
+        }
+
+        // 1. Policy truth table for deferring adblock-rust in auto/ubol mode
+        check(
+            VerticalShieldEngine.shouldDeferPrepare(
+                mode: .auto, shieldEnabled: true, privateBrowsing: false,
+                hasActiveUbolAllSites: true, hasConfiguredUbolAllSites: true, initialRestoreCompleted: true
+            ),
+            "auto mode defers prepare when uBOL is active on all sites"
+        )
+        check(
+            VerticalShieldEngine.shouldDeferPrepare(
+                mode: .auto, shieldEnabled: true, privateBrowsing: false,
+                hasActiveUbolAllSites: false, hasConfiguredUbolAllSites: true, initialRestoreCompleted: false
+            ),
+            "auto mode defers prepare while uBOL all-sites restore is in flight"
+        )
+        check(
+            !VerticalShieldEngine.shouldDeferPrepare(
+                mode: .auto, shieldEnabled: true, privateBrowsing: false,
+                hasActiveUbolAllSites: false, hasConfiguredUbolAllSites: false, initialRestoreCompleted: true
+            ),
+            "auto mode enables prepare when uBOL is absent or not granted all sites"
+        )
+        check(
+            !VerticalShieldEngine.shouldDeferPrepare(
+                mode: .native, shieldEnabled: true, privateBrowsing: false,
+                hasActiveUbolAllSites: true, hasConfiguredUbolAllSites: true, initialRestoreCompleted: true
+            ),
+            "native mode prepares even when uBOL is active"
+        )
+        check(
+            VerticalShieldEngine.shouldDeferPrepare(
+                mode: .ubol, shieldEnabled: true, privateBrowsing: false,
+                hasActiveUbolAllSites: false, hasConfiguredUbolAllSites: false, initialRestoreCompleted: true
+            ),
+            "ubol mode always defers native prepare"
+        )
+
+        // Wait for extensions restore
+        for _ in 0..<60 {
+            if ready && WebExtensionHelper.shared.hasCompletedInitialRestore { break }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+
+        // Grant uBOL all-sites if needed on setup phase, or verify skipped compile when already active
+        if fixture.writing {
+            try? await WebExtensionHelper.shared.setAllSitesAccess(id: WebExtensionHelper.defaultAdblockerID, granted: true)
+            persistQueue.sync {}
+            if let cache = profile.root?.appendingPathComponent("ShieldEngineCache", isDirectory: true) {
+                try? FileManager.default.removeItem(at: cache)
+            }
+            check(WebExtensionHelper.shared.hasActiveAdblockerWithAllSitesAccess(), "setup granted uBOL all-sites access")
+            fputs("[BLANK_RECOVERY_QA] passed=\(passed) failed=\(failed)\n", stderr)
+            NSApp.terminate(nil)
+            return
+        }
+
+        let cacheDir = profile.root?.appendingPathComponent("ShieldEngineCache", isDirectory: true)
+        let cacheExists = cacheDir.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        let activeUbol = WebExtensionHelper.shared.hasActiveAdblockerWithAllSitesAccess()
+        fputs("[BLANK_RECOVERY_QA INFO] activeUbol=\(activeUbol) invokeCount=\(VerticalShieldEngine.prepareInvocationCount) rustReady=\(VerticalShieldEngine.isRustReady) cacheExists=\(cacheExists)\n", stderr)
+        check(
+            activeUbol
+                && VerticalShieldEngine.prepareInvocationCount == 0
+                && !VerticalShieldEngine.isRustReady
+                && !cacheExists,
+            "auto mode with active uBOL skips engine-*.dat and WKContentRuleList compilation at launch"
+        )
+
+        func evalBody(_ web: WKWebView?) async -> Int {
+            guard let web else { return -1 }
+            return await withCheckedContinuation { cont in
+                var done = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                    if !done { done = true; cont.resume(returning: -777) }
+                }
+                web.evaluateJavaScript("document.body ? document.body.innerText.trim().length : -1") { res, _ in
+                    if !done { done = true; cont.resume(returning: (res as? Int) ?? -99) }
+                }
+            }
+        }
+
+        let tabA = addTab(fixture.site.absoluteString)
+        let tabB = addTab(newTabURL, active: false)
+        for _ in 0..<50 {
+            if let w = tabA.web, !w.isLoading, tabA.hasCommittedInitialLoad { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let initialBody = await evalBody(tabA.web)
+        check(initialBody > 0 && tabA.loaded, "tabA loads loopback fixture cleanly")
+
+        // Background termination: switch away -> terminate WebContent -> return -> auto-reloads
+        selectTabById(tabB.id)
+        try? await Task.sleep(for: .milliseconds(250))
+        if let wA = tabA.web {
+            let pid = wA.value(forKey: "_webProcessIdentifier") as? Int ?? 0
+            check(pid > 0, "tabA has live WebContent PID before background termination")
+            if pid > 0 { kill(Int32(pid), SIGKILL) }
+        }
+        for _ in 0..<40 {
+            if !tabA.loaded { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        check(!tabA.loaded, "background WebContent termination clears tabA.loaded")
+
+        selectTabById(tabA.id)
+        for _ in 0..<50 {
+            if let w = tabA.web, !w.isLoading, tabA.hasCommittedInitialLoad { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        let recoveredBody = await evalBody(tabA.web)
+        check(tabA.loaded && recoveredBody > 0, "returning to terminated background tab reloads content instead of white screen")
+
+        // Active termination: crashes while active -> immediate reload (after cooldown clear)
+        tabA.lastTerminationRecoveryAt = 0
+        if let wA = tabA.web {
+            let pid2 = wA.value(forKey: "_webProcessIdentifier") as? Int ?? 0
+            if pid2 > 0 { kill(Int32(pid2), SIGKILL) }
+        }
+        for _ in 0..<50 {
+            if let w = tabA.web, !w.isLoading, tabA.hasCommittedInitialLoad { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        let activeRecoveredBody = await evalBody(tabA.web)
+        check(tabA.loaded && activeRecoveredBody > 0, "active WebContent termination triggers immediate reload")
+
+        // Pre-commit provisional failure resets tab.loaded
+        let tabC = makeTab(["id": UUID().uuidString, "spaceId": spaceID, "url": fixture.site.absoluteString, "title": "PreCommit"])
+        tabs.append(tabC)
+        selectTabById(tabC.id)
+        if let wC = tabC.web {
+            wC.stopLoading()
+            webView(wC, didFailProvisionalNavigation: nil, withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+            check(!tabC.loaded, "pre-commit provisional failure resets tab.loaded so return can retry")
+        }
+
+        fputs("[BLANK_RECOVERY_QA] passed=\(passed) failed=\(failed)\n", stderr)
+        NSApp.terminate(nil)
+    }
     #endif
 
     private func bindWebView(_ page: WKWebView, to tab: Tab) {
@@ -3564,6 +3718,43 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
     }
 
+    private var shouldPrepareRustShieldEngine: Bool {
+        let shieldEnabled = config["shieldEnabled"] as? Bool != false
+        let mode = ShieldEngineMode(rawValue: config["shieldEngineMode"] as? String ?? "auto") ?? .auto
+        let hasActiveUbol: Bool
+        let hasConfiguredUbol: Bool
+        let restoreCompleted: Bool
+        if #available(macOS 15.4, *) {
+            hasActiveUbol = WebExtensionHelper.shared.hasActiveAdblockerWithAllSitesAccess()
+            hasConfiguredUbol = WebExtensionHelper.shared.hasConfiguredAdblockerWithAllSitesAccess()
+            restoreCompleted = WebExtensionHelper.shared.hasCompletedInitialRestore
+        } else {
+            hasActiveUbol = false
+            hasConfiguredUbol = false
+            restoreCompleted = true
+        }
+        return !VerticalShieldEngine.shouldDeferPrepare(
+            mode: mode,
+            shieldEnabled: shieldEnabled,
+            privateBrowsing: privateBrowsing,
+            hasActiveUbolAllSites: hasActiveUbol,
+            hasConfiguredUbolAllSites: hasConfiguredUbol,
+            initialRestoreCompleted: restoreCompleted
+        )
+    }
+
+    private func prepareRustShieldEngineIfNeeded() {
+        guard shouldPrepareRustShieldEngine else { return }
+        VerticalShieldEngine.prepare(profile: profile) { [weak self] in
+            for window in Self.openWindows {
+                window.refreshContentRules()
+                window.syncBrowserState()
+            }
+            self?.refreshContentRules()
+            self?.syncBrowserState()
+        }
+    }
+
     private func applyContentRules(for url: URL, in web: WKWebView) {
         guard let list = OfflineContentRules.shared.list else { return }
         let exceptions = config["shieldExceptions"] as? [String] ?? []
@@ -3577,10 +3768,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         #endif
         let engineMode = ShieldEngineMode(rawValue: config["shieldEngineMode"] as? String ?? "auto") ?? .auto
         let ubolActiveForURL: Bool
+        let ubolPendingRestore: Bool
         if #available(macOS 15.4, *), !privateBrowsing {
             ubolActiveForURL = WebExtensionHelper.shared.isAdblockerActive(for: url)
+            ubolPendingRestore = !WebExtensionHelper.shared.hasCompletedInitialRestore
+                && WebExtensionHelper.shared.hasConfiguredAdblockerWithAllSitesAccess()
         } else {
             ubolActiveForURL = false
+            ubolPendingRestore = false
         }
         let rustShieldEnabled: Bool
         if !enabled {
@@ -3589,8 +3784,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             switch engineMode {
             case .native: rustShieldEnabled = true
             case .ubol: rustShieldEnabled = false
-            case .auto: rustShieldEnabled = !ubolActiveForURL
+            case .auto: rustShieldEnabled = !ubolActiveForURL && !ubolPendingRestore
             }
+        }
+        if rustShieldEnabled && !VerticalShieldEngine.isRustReady {
+            prepareRustShieldEngineIfNeeded()
         }
         let token = ObjectIdentifier(web)
         let controller = web.configuration.userContentController
@@ -6903,7 +7101,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if key == "spaces" {
                 mediaPermissions.invalidate { $0.owner == ObjectIdentifier(self) }
             }
-            if key == "shieldEnabled" || key == "shieldExceptions" || key == "shieldEngineMode" { refreshContentRules() }
+            if key == "shieldEnabled" || key == "shieldExceptions" || key == "shieldEngineMode" {
+                prepareRustShieldEngineIfNeeded()
+                refreshContentRules()
+            }
             if key == "spaces", let spaces = value as? [JSON], !spaces.contains(where: { $0["id"] as? String == spaceID }) {
                 cancelTabSwitcher()
                 config["activeSpaceId"] = spaces[0]["id"]
@@ -19001,7 +19202,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
            SiteIdentity.secureOrigin(url) != nil, !webView.isLoading {
             mediaDocuments.setObject(NSUUID(), forKey: webView)
         }
-        if let tab = tabs.first(where: { $0.web === webView }), tab.badgeNavigation === navigation {
+        let failedTab = tabs.first(where: { $0.web === webView })
+        let matchesLatestNavigation = failedTab.map { navigation == nil || $0.badgeNavigation == nil || $0.badgeNavigation === navigation } ?? false
+        if let tab = failedTab, tab.badgeNavigation === navigation {
             tab.badgeNavigation = nil
             scheduleNavigationPresentation(for: tab, web: webView)
         }
@@ -19037,6 +19240,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             closeUncommittedPopupTab(tab)
             return
         }
+        if let tab = failedTab,
+           !tab.hasCommittedInitialLoad,
+           tab.localPDF == nil,
+           webView.backForwardList.currentItem == nil,
+           matchesLatestNavigation {
+            tab.loaded = false
+            tab.sessionRestoreNavigation = nil
+        }
         if qa { fputs("[WEBKIT_QA] navigation error \((error as NSError).code)\n", stderr) }
         if googleQA && webView === active?.web {
             let error = error as NSError
@@ -19058,6 +19269,21 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             scheduleNavigationPresentation(for: tab, web: webView)
             tab.hibernationCheck = nil
             tab.settlePiPLifecycle(for: webView, active: false)
+            if tab.localPDF == nil, navigableTabURL(tab.data["url"] as? String ?? "") != nil {
+                tab.loaded = false
+                tab.hasCommittedInitialLoad = false
+                tab.sessionRestoreNavigation = nil
+                tab.hibernatedState = nil
+                let isDisplayed = (webView === active?.web) ||
+                    (split != nil && (split?["leftTabId"] as? String == tab.id || split?["rightTabId"] as? String == tab.id))
+                if isDisplayed && !settings {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if now - tab.lastTerminationRecoveryAt >= 2.0 {
+                        tab.lastTerminationRecoveryAt = now
+                        loadIfNeeded(tab)
+                    }
+                }
+            }
         }
         if webView === active?.web {
             autoFillEpoch = UUID()
@@ -19165,6 +19391,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                !CommandLine.arguments.contains("--qa-ext-compat"),
                !CommandLine.arguments.contains("--qa-cws-direct"),
                !CommandLine.arguments.contains("--qa-hibernation"),
+               !CommandLine.arguments.contains("--qa-blank-recovery"),
                !CommandLine.arguments.contains("--qa-render-lab") { runPersistenceQA(fixture) }
             else if qa && !privateBrowsing { fputs("[WEBKIT_QA] Shell loaded\n", stderr); runQA() }
             else if qaInteractive {
@@ -19214,6 +19441,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
            !CommandLine.arguments.contains("--qa-ext-compat"),
            !CommandLine.arguments.contains("--qa-cws-direct"),
            !CommandLine.arguments.contains("--qa-hibernation"),
+           !CommandLine.arguments.contains("--qa-blank-recovery"),
            !CommandLine.arguments.contains("--qa-render-lab"),
            webView.url?.host == fixture.site.host,
            webView.url?.port == fixture.site.port, webView.url?.path == fixture.site.path { checkPersistenceSite(webView, fixture) }

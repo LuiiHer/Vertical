@@ -767,6 +767,23 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         return false
     }
 
+    /// Returns true when bundled or CWS uBlock Origin Lite is enabled with all-sites access
+    /// in the persisted registry, even while initial context restoration is still completing.
+    func hasConfiguredAdblockerWithAllSitesAccess() -> Bool {
+        for id in [Self.defaultAdblockerID, Self.cwsAdblockerID] {
+            guard let rec = extensionsData[id],
+                  (rec["enabled"] as? Bool ?? true) else {
+                continue
+            }
+            let hosts = Set(rec["requestedPatterns"] as? [String] ?? [])
+                .union(rec["grantedOptionalPatterns"] as? [String] ?? [])
+            if hosts.contains("<all_urls>") || hosts.contains("*://*/*") {
+                return true
+            }
+        }
+        return false
+    }
+
     func needsFirstRunAdblockConsent() -> Bool {
         guard let rec = extensionsData[Self.defaultAdblockerID],
               (rec["enabled"] as? Bool ?? true),
