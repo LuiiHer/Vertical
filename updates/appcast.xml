@@ -5,16 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Vertical Alpha Native</title>
         <item>
             <title>0.1.0</title>
-            <pubDate>Wed, 23 Dec 2026 11:34:08 -0400</pubDate>
-            <sparkle:version>52</sparkle:version>
+            <pubDate>Tue, 29 Dec 2026 13:53:17 -0400</pubDate>
+            <sparkle:version>53</sparkle:version>
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 Build 52</h2><ul><li>Soft White and Pure Black. Choose paper-white or true black browser chrome. Both modes turn off blur and grain. The New Tab Color popover places them at the end of the swatch row and shows when the effects are off.</li><li>Quick Search with Tab. Type a keyword like chat, yt, or gh, press Tab, then enter your query. The offline catalog covers 10,495 destinations and 13,185 keywords. Settings → Search has a short guide and lets you add custom shortcuts. See the [User Guide](https://github.com/LuiiHer/Vertical/blob/v0.1.0-build52/USER_GUIDE.md#quick-search).</li><li>Gemini prompts. The Gemini shortcut now sends your prompt when you press Enter.</li><li>uBlock Origin Lite. This build bundles the redistributable variant with 42 audited rulesets. The core filtering lists remain included.</li></ul><p>Offline shortcut catalog adapted from <a href="https://github.com/imputnet/helium-services">Helium</a> and <a href="https://github.com/kagisearch/bangs">Kagi Search</a> (MIT).</p>]]></description>
-            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build52/Vertical-0.1.0-build52-arm64.zip" length="20754592" type="application/octet-stream" sparkle:edSignature="ANb//8+nCwZebVEmJKLEE044gDehS0Cm/t8EhDlbXdXQF2+XVYZh9pLWbApGMSrJepHD37Q+qYmgKPztBgqDDA=="></enclosure>
+            <description><![CDATA[<h2>Vertical Pre-Alpha 0.1.0 Build 53</h2>
+<ul>
+<li><strong>Native Vertical Shield (adblock-rust).</strong> Built-in ad, tracker, cosmetic, and scriptlet filtering powered by brave/adblock-rust (0.14.0, MPL-2.0) compiled natively for Apple silicon. Compiles 151,172 rules across chunked WebKit content rule lists with background caching, plus Settings &rarr; Privacy and Shield mode selection (Automatic, Native Vertical Shield, or uBlock Origin Lite) to avoid duplicate blocking.</li>
+<li><strong>Address bar focus fix.</strong> Scoped address field editing to the active text field so background updates do not interrupt typing or selection (#22, #39).</li>
+<li><strong>Sparkle 2.11.1 security update.</strong> Updated Sparkle from 2.11.0 to 2.11.1 (#41).</li>
+<li><strong>uBlock Origin Lite.</strong> Continues bundling the redistributable variant with 42 license-audited rulesets.</li>
+</ul>
+<p>Native shield engine powered by <a href="https://github.com/brave/adblock-rust">brave/adblock-rust</a> (MPL-2.0) using license-verified filter lists from uAssets, EasyList, and EasyPrivacy.</p>
+]]></description>
+            <enclosure url="https://github.com/LuiiHer/Vertical/releases/download/v0.1.0-build53/Vertical-0.1.0-build53-arm64.zip" length="24418959" type="application/octet-stream" sparkle:edSignature="3jfX/0Y5c0zdBaTcofSgToFkfWIueNDs0+aNTSnIjIpbVEAf2fa7A17TUv0OEYJsDzjN4owYHs3+8jai2gWKCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: JYyhiWSp5J388jLH+UI22qzQ6widrfYmEu2v6hZf6qojObbDbR3DkOgYoaE2BojBKgOJ7zbi7JUtiYz46FEYCg==
-length: 2244
+edSignature: dLDQbQ25OzzM51sjFHfh19sAZ31j7ymA88bHRhTBYy/77YJmHSRxsZiVFL1iYCDf9UAQzVb3wHI2fBCBEf3uCQ==
+length: 2301
 -->
