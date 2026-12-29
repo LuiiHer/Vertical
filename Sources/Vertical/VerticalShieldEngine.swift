@@ -280,8 +280,32 @@ enum VerticalShieldEngine {
     private(set) static var rustRuleLists: [WKContentRuleList] = []
     private(set) static var rustTotalRules: Int = 0
     private(set) static var isRustReady: Bool = false
+    private(set) static var prepareInvocationCount: Int = 0
     private static var prepareInFlight = false
     private static var preparedStoreKey: String?
+
+    /// Returns true when the heavy `adblock-rust` engine and WKContentRuleList chunks can be
+    /// deferred because `uBOL` already covers all sites (or native filtering is not selected).
+    static func shouldDeferPrepare(
+        mode: ShieldEngineMode,
+        shieldEnabled: Bool,
+        privateBrowsing: Bool,
+        hasActiveUbolAllSites: Bool,
+        hasConfiguredUbolAllSites: Bool,
+        initialRestoreCompleted: Bool
+    ) -> Bool {
+        guard !privateBrowsing, shieldEnabled else { return true }
+        switch mode {
+        case .native:
+            return false
+        case .ubol:
+            return true
+        case .auto:
+            if hasActiveUbolAllSites { return true }
+            if !initialRestoreCompleted && hasConfiguredUbolAllSites { return true }
+            return false
+        }
+    }
 
     /// Hostnames where the YouTube first-party Shield scriptlet is permitted to attach.
     static func isYouTubeHost(_ host: String?) -> Bool {
@@ -342,6 +366,7 @@ enum VerticalShieldEngine {
         }
         guard !prepareInFlight else { return }
         prepareInFlight = true
+        prepareInvocationCount += 1
         preparedStoreKey = storeKey
 
         let isQA = profile.isQA
