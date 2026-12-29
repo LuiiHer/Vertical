@@ -62,11 +62,17 @@ Embedded third-party components inside the upstream `uBOLite_2026.1127.1828.safa
 
 Vertical is not affiliated with or endorsed by the uBlock Origin project.
 
-## Content blocking rules
+## Content blocking rules and Vertical Shield (`adblock-rust`)
 
-Vertical Shield uses WebKit content-blocking rules.
+Vertical Shield integrates [`brave/adblock-rust`](https://github.com/brave/adblock-rust) (crate `adblock` `0.14.0`, compiled into the native static library `Core/VerticalShieldEngine` with features `content-blocking`, `css-validation`, `embedded-domain-resolver`, and `full-regex-handling`) to convert filter rules into Apple `WKContentRuleList` chunks and evaluate cosmetic CSS selectors and unprivileged scriptlets.
 
-See [Resources/ContentRules-LICENSE.txt](Resources/ContentRules-LICENSE.txt) for applicable licensing information.
+- **Engine:** `brave/adblock-rust` — **MPL-2.0** ([licenses/adblock-rust-MPL-2.0.txt](licenses/adblock-rust-MPL-2.0.txt)). In accordance with Mozilla Public License 2.0 §3.2, the corresponding Rust wrapper source (`Core/VerticalShieldEngine`) and pinned `Cargo.lock` dependency graph are preserved in this repository.
+- **Built-in minimal baseline rules:** `Resources/ContentRules.json` — **MIT** ([Resources/ContentRules-LICENSE.txt](Resources/ContentRules-LICENSE.txt)).
+- **Bundled redistributable filter lists (`ShieldLists/`):** Staged at build time by `Scripts/prepare-shield-lists.py` from the license-verified, SHA-256-pinned snapshot in `Extensions/uBOL-Redistributable/mv3-data-safari.tar.gz` (`gorhill/uBlock` `e159d57496ebacd6cfa3a30e6e8d618ee2dcb6a9`; see [Extensions/uBOL-Redistributable/LICENSE_AUDIT.md](Extensions/uBOL-Redistributable/LICENSE_AUDIT.md)):
+  - `ublock-filters` (`GPL-3.0`, `uBlockOrigin/uAssets`)
+  - `easylist` (`GPL-3.0 / CC BY-SA 3.0`, EasyList)
+  - `easyprivacy` (`GPL-3.0 / CC BY-SA 3.0`, EasyPrivacy)
+  - `block-lan` (`GPL-3.0`, `uBlockOrigin/uAssets`)
 
 External filter lists and imported rule definitions remain subject to their respective license terms.
 

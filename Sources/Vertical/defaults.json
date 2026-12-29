@@ -43,6 +43,7 @@
   "blockThirdPartyCookies": true,
   "blockWebRtcLeak": true,
   "shieldEnabled": true,
+  "shieldEngineMode": "auto",
   "hoverExpand": true,
   "trackpadGestures": true,
   "pinchZoom": true,

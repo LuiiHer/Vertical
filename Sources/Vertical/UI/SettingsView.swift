@@ -871,6 +871,20 @@ struct SettingsView: View {
     }
 
     // MARK: - Privacy Section
+    private var shieldEngineStatusSummary: String {
+        if !state.shieldAdBlockEnabled {
+            return tr("El bloqueo de anuncios y rastreadores está desactivado.")
+        }
+        let mode = state.shieldEngineMode
+        if mode == "ubol" || (mode == "auto" && state.shieldUbolActive) {
+            return tr("uBlock Origin Lite está activo; el filtrado nativo pesado se pausa para evitar doble bloqueo.")
+        }
+        if state.shieldRustReady {
+            return tr("Vertical Shield nativo activo (%d reglas WebKit y filtrado cosmético).", state.shieldRustRuleCount)
+        }
+        return tr("Compilando reglas nativas de Vertical Shield en segundo plano…")
+    }
+
     private var privacySection: some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionHeader(title: tr("Privacidad y Seguridad"), subtitle: tr("Control de rastreo, cookies y aislamiento WebKit"))
@@ -882,6 +896,19 @@ struct SettingsView: View {
                         set: { onSetPreference("shieldEnabled", $0 ? "true" : "false") }
                     ))
                         .font(.system(size: 12, weight: .medium))
+
+                    choice(tr("Motor de bloqueo"), "shieldEngineMode", fallback: "auto",
+                           values: [
+                               ("auto", tr("Automático (Escudo nativo salvo que uBOL esté activo)")),
+                               ("native", tr("Vertical Shield nativo (adblock-rust)")),
+                               ("ubol", tr("uBlock Origin Lite + base ligera"))
+                           ])
+                    .disabled(!state.shieldAdBlockEnabled)
+                    .opacity(state.shieldAdBlockEnabled ? 1 : 0.55)
+
+                    Text(shieldEngineStatusSummary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.secondary)
 
                     Divider()
 

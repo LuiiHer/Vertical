@@ -113,7 +113,7 @@ if #available(macOS 15.4, *), CommandLine.arguments.contains("--qa-bw-synthetic-
     exit(0)
 }
 if #available(macOS 15.4, *),
-   CommandLine.arguments.contains("--qa-shield-youtube") || CommandLine.arguments.contains("--qa-youtube-real") {
+   CommandLine.arguments.contains("--qa-shield-youtube") || CommandLine.arguments.contains("--qa-youtube-real") || CommandLine.arguments.contains("--qa-shield-rust") {
     let qaDelegate = ShieldSyntheticQA()
     application.delegate = qaDelegate
     let offscreen = CommandLine.arguments.contains("--qa-offscreen")

@@ -954,6 +954,14 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if !privateBrowsing && !qa, let root = profile.root {
             _ = CrashRecovery.begin(in: root)
         }
+        VerticalShieldEngine.prepare(profile: profile) { [weak self] in
+            for window in Self.openWindows {
+                window.refreshContentRules()
+                window.syncBrowserState()
+            }
+            self?.refreshContentRules()
+            self?.syncBrowserState()
+        }
         if !privateBrowsing {
             historyStore = HistoryStore(directory: profile.root)
         }
@@ -1574,7 +1582,10 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             WebExtensionHelper.shared.qaPhaseLogger = { [weak self] phase in self?.qaStartupMark(phase) }
             #endif
             WebExtensionHelper.shared.setup(profile: profile, dataStore: store)
-            WebExtensionHelper.shared.onRegistryChanged = { [weak self] in self?.syncBrowserState() }
+            WebExtensionHelper.shared.onRegistryChanged = { [weak self] in
+                self?.refreshContentRules()
+                self?.syncBrowserState()
+            }
             for ctrl in WebExtensionHelper.shared.allLoadedControllers {
                 ctrl.didOpenWindow(self)
             }
@@ -2918,6 +2929,11 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if !privateBrowsing {
                 pageConfig.userContentController.addUserScript(SiteTweaksScript.bootstrap)
             }
+            pageConfig.userContentController.addScriptMessageHandler(
+                VerticalShieldCosmeticHandler.shared,
+                contentWorld: .defaultClient,
+                name: VerticalShieldCosmeticHandler.messageName
+            )
             if !privateBrowsing && hibernation != .off && omission != "--qa-causal-omit=hibernation" {
                 pageConfig.userContentController.addUserScript(TabHibernation.monitor)
             }
@@ -3559,6 +3575,23 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             UBlockCandidate.shared.apply(to: web, url: url, shieldEnabled: enabled)
         }
         #endif
+        let engineMode = ShieldEngineMode(rawValue: config["shieldEngineMode"] as? String ?? "auto") ?? .auto
+        let ubolActiveForURL: Bool
+        if #available(macOS 15.4, *), !privateBrowsing {
+            ubolActiveForURL = WebExtensionHelper.shared.isAdblockerActive(for: url)
+        } else {
+            ubolActiveForURL = false
+        }
+        let rustShieldEnabled: Bool
+        if !enabled {
+            rustShieldEnabled = false
+        } else {
+            switch engineMode {
+            case .native: rustShieldEnabled = true
+            case .ubol: rustShieldEnabled = false
+            case .auto: rustShieldEnabled = !ubolActiveForURL
+            }
+        }
         let token = ObjectIdentifier(web)
         let controller = web.configuration.userContentController
         if enabled, rulesInstalled.insert(token).inserted {
@@ -3571,7 +3604,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             controller.add(qaRule)
         }
         #endif
-        VerticalShieldEngine.syncUserScripts(for: url, enabled: enabled, in: web)
+        VerticalShieldEngine.syncWebView(for: url, shieldEnabled: enabled, rustShieldEnabled: rustShieldEnabled, in: web)
     }
 
     private func maybePromptFirstRunAdblockConsent() {
@@ -3813,6 +3846,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 controller.removeScriptMessageHandler(forName: TabAudio.handler, contentWorld: TabAudio.world)
                 controller.removeScriptMessageHandler(forName: CWSInstallHelper.handlerName, contentWorld: CWSInstallHelper.contentWorld)
                 controller.removeScriptMessageHandler(forName: PreviewLinkHandler.name, contentWorld: PreviewLinkHandler.world)
+                controller.removeScriptMessageHandler(forName: VerticalShieldCosmeticHandler.messageName, contentWorld: .defaultClient)
                 NotificationBadgeBridge.uninstall(from: owned)
                 #if VERTICAL_ISOLATED_BUILD
                 if CommandLine.arguments.contains("--qa-yt-capture") {
@@ -4412,6 +4446,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         displayedPreferences[NowPlayingStyle.preference] = NowPlayingStyle.resolved(config[NowPlayingStyle.preference] as? String).rawValue
         displayedPreferences[QuickSearchShortcut.enabledKey] = String(config[QuickSearchShortcut.enabledKey] as? Bool ?? true)
         displayedPreferences[QuickSearchShortcut.bangsKey] = String(config[QuickSearchShortcut.bangsKey] as? Bool ?? false)
+        displayedPreferences["shieldEngineMode"] = ShieldEngineMode(rawValue: config["shieldEngineMode"] as? String ?? "auto")?.rawValue ?? "auto"
         let customEntries = config[QuickSearchShortcut.customKey] as? [[String: String]] ?? []
         if bState.customQuickSearchShortcuts.map(\.configEntry) != customEntries {
             let shortcuts = QuickSearchShortcut.customShortcuts(from: customEntries)
@@ -4429,6 +4464,17 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         if bState.usesSiteBadgeColor != siteBadges { bState.usesSiteBadgeColor = siteBadges }
         let nextShieldAdBlock = config["shieldEnabled"] as? Bool ?? true
         if bState.shieldAdBlockEnabled != nextShieldAdBlock { bState.shieldAdBlockEnabled = nextShieldAdBlock }
+        let nextShieldMode = ShieldEngineMode(rawValue: config["shieldEngineMode"] as? String ?? "auto")?.rawValue ?? "auto"
+        if bState.shieldEngineMode != nextShieldMode { bState.shieldEngineMode = nextShieldMode }
+        let nextUbolActive: Bool
+        if #available(macOS 15.4, *), !privateBrowsing {
+            nextUbolActive = WebExtensionHelper.shared.hasActiveAdblockerWithAllSitesAccess()
+        } else {
+            nextUbolActive = false
+        }
+        if bState.shieldUbolActive != nextUbolActive { bState.shieldUbolActive = nextUbolActive }
+        if bState.shieldRustReady != VerticalShieldEngine.isRustReady { bState.shieldRustReady = VerticalShieldEngine.isRustReady }
+        if bState.shieldRustRuleCount != VerticalShieldEngine.rustTotalRules { bState.shieldRustRuleCount = VerticalShieldEngine.rustTotalRules }
         let nextHttpsOnly = config["forceHttps"] as? Bool ?? true
         if bState.shieldHttpsOnly != nextHttpsOnly { bState.shieldHttpsOnly = nextHttpsOnly }
         if bState.sidebarOnRight != onRight { bState.sidebarOnRight = onRight }
@@ -6700,6 +6746,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         case "privacyCapabilities":
             var caps: [String: Bool] = [
                 "blocker": OfflineContentRules.shared.list != nil,
+                "rustShield": VerticalShieldEngine.isRustReady,
                 "passwords": NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords") != nil
             ]
             if #available(macOS 15.4, *) { caps["extensions"] = true }
@@ -6856,7 +6903,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
             if key == "spaces" {
                 mediaPermissions.invalidate { $0.owner == ObjectIdentifier(self) }
             }
-            if key == "shieldEnabled" || key == "shieldExceptions" { refreshContentRules() }
+            if key == "shieldEnabled" || key == "shieldExceptions" || key == "shieldEngineMode" { refreshContentRules() }
             if key == "spaces", let spaces = value as? [JSON], !spaces.contains(where: { $0["id"] as? String == spaceID }) {
                 cancelTabSwitcher()
                 config["activeSpaceId"] = spaces[0]["id"]
@@ -7263,6 +7310,7 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                        "urlBarPosition": ["top", "sidebar"], "accentColor": ["blue", "emerald", "purple", "rose", "steel"],
                        "searchEngine": ["google", "duckduckgo", "brave", "kagi", "bing", "custom"],
                        "autoClearHistory": ["never", "7d", "30d", "on-quit"],
+                       "shieldEngineMode": ShieldEngineMode.allCases.map(\.rawValue),
                        "autoplayPolicy": ["allow", "block-audio", "block-all"],
                        "minimumFontSize": ["0", "10", "12", "14", "16"],
                        "startupBehavior": ["new-tab", "restore-session"], "texture": ["grain", "none", "noise"],

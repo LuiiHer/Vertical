@@ -33,6 +33,9 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
             if CommandLine.arguments.contains("--qa-youtube-real") {
                 summaryTag = "QA_YT_REAL_SUMMARY"
                 await runRealYouTube()
+            } else if CommandLine.arguments.contains("--qa-shield-rust") {
+                summaryTag = "QA_SHIELD_RUST_SUMMARY"
+                await runRustShieldQA()
             } else {
                 summaryTag = "QA_SHIELD_SYNTHETIC_SUMMARY"
                 await runAll()
@@ -763,6 +766,114 @@ final class ShieldSyntheticQA: NSObject, NSApplicationDelegate {
               && (seekResult["readyState"] as? Int ?? 0) >= 2
               && (seekResult["currentTime"] as? Double ?? 0) >= 15.0,
               "Real YouTube: video seek completes seeked transition with readyState >= 2")
+    }
+
+    private func runRustShieldQA() async {
+        let args = CommandLine.arguments
+        guard let idx = args.firstIndex(of: "--qa-shield-rust"), args.count > idx + 1,
+              let fixtureURL = URL(string: args[idx + 1]) else {
+            check(false, "Usage: --qa-shield-rust <fixtureURL>")
+            return
+        }
+
+        let qaID = UUID()
+        let qaRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vertical-webkit-qa-rust-shield-\(qaID.uuidString)", isDirectory: true)
+        guard let profile = try? BrowserProfile.isolatedTemporary(root: qaRoot, identifier: qaID),
+              let isolatedRoot = profile.root else {
+            check(false, "QA root failed isolation guard")
+            return
+        }
+        try? FileManager.default.createDirectory(at: isolatedRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: isolatedRoot) }
+
+        // 1. Verify bundled adblock-rust lists compile into <=150k-rule WKContentRuleList chunks
+        let prepareStart = ProcessInfo.processInfo.systemUptime
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            VerticalShieldEngine.prepare(profile: profile) {
+                guard !resumed else { return }
+                resumed = true
+                cont.resume()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) {
+                guard !resumed else { return }
+                resumed = true
+                cont.resume()
+            }
+        }
+        let prepareMs = Int((ProcessInfo.processInfo.systemUptime - prepareStart) * 1_000)
+        fputs("[QA_SHIELD_RUST] prepare_ms=\(prepareMs) lists=\(VerticalShieldEngine.rustRuleLists.count) total_rules=\(VerticalShieldEngine.rustTotalRules)\n", stderr)
+        check(VerticalShieldEngine.isRustReady && VerticalShieldEngine.rustRuleLists.count >= 2 && VerticalShieldEngine.rustTotalRules > 140_000,
+              "adblock-rust prepared \(VerticalShieldEngine.rustRuleLists.count) WKContentRuleList chunks (\(VerticalShieldEngine.rustTotalRules) rules)")
+
+        // 2. Verify custom ShieldRustEngine cosmetic, style, scriptlet, and chunking FFI directly
+        let sampleList = [
+            "||blocked-ads.test^",
+            "127.0.0.1##.custom-rust-ad",
+            "127.0.0.1##.custom-style-box:style(opacity: 0.25 !important;)",
+            "127.0.0.1##+js(set, __vsRustScriptletActive, true)"
+        ].joined(separator: "\n")
+        let customEngine = ShieldRustEngine(lists: [ShieldFilterListPayload(text: sampleList, hosts: false)])
+        let customCosmetic = customEngine?.cosmeticResources(for: fixtureURL)
+        check(customCosmetic?.hideSelectors.contains(".custom-rust-ad") == true
+              && customCosmetic?.styleRules.contains(where: { $0.selector == ".custom-style-box" }) == true
+              && customCosmetic?.injectedScript.contains("verticalScriptletSetConstant") == true,
+              "ShieldRustEngine returns cosmetic selectors, :style() rules, and scriptlet JS")
+
+        // 3. Verify live WKWebView blocks network ad pattern + applies generic cosmetic CSS without degrading load
+        let offscreen = CommandLine.arguments.contains("--qa-offscreen")
+        window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: 100, y: 100), size: NSSize(width: 960, height: 680)),
+            styleMask: offscreen ? [.borderless] : [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        let rootView = NSView(frame: window.contentView!.bounds)
+        rootView.autoresizingMask = [.width, .height]
+        window.contentView = rootView
+        if offscreen {
+            window.alphaValue = 0.01
+            window.orderFrontRegardless()
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
+
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .nonPersistent()
+        cfg.userContentController.addScriptMessageHandler(
+            VerticalShieldCosmeticHandler.shared,
+            contentWorld: .defaultClient,
+            name: VerticalShieldCosmeticHandler.messageName
+        )
+        let web = WKWebView(frame: rootView.bounds, configuration: cfg)
+        rootView.addSubview(web)
+
+        let loadStart = ProcessInfo.processInfo.systemUptime
+        VerticalShieldEngine.syncWebView(for: fixtureURL, shieldEnabled: true, rustShieldEnabled: true, in: web)
+        web.load(URLRequest(url: fixtureURL))
+        for _ in 0..<50 where web.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .milliseconds(450))
+        let loadMs = Int((ProcessInfo.processInfo.systemUptime - loadStart) * 1_000)
+
+        let res = await evalJSON(web, """
+          const adEl = document.getElementById('ad_banner');
+          const legitEl = document.getElementById('legit_content');
+          return {
+            adDisplay: adEl ? getComputedStyle(adEl).display : 'missing',
+            legitDisplay: legitEl ? getComputedStyle(legitEl).display : 'missing',
+            adScriptBlocked: window.__rustAdScriptLoaded === false,
+            legitScriptLoaded: window.__legitScriptLoaded === true,
+            cosmeticStylePresent: !!document.getElementById('__vertical_shield_generic_css') || !!document.getElementById('__vertical_shield_css')
+          };
+        """)
+        fputs("[QA_SHIELD_RUST] load_ms=\(loadMs) result=\(res)\n", stderr)
+        check(res["adScriptBlocked"] as? Bool == true && res["legitScriptLoaded"] as? Bool == true,
+              "adblock-rust WKContentRuleList blocks ad script while allowing first-party script")
+        check(res["adDisplay"] as? String == "none" && res["legitDisplay"] as? String == "block",
+              "adblock-rust cosmetic filtering hides .ad-banner (#ad_banner) while preserving legit content")
+        check(loadMs < 3000, "Fixture page load with adblock-rust active completed in \(loadMs) ms (< 3000 ms)")
+        VerticalShieldEngine.unregister(web)
     }
 }
 #endif
