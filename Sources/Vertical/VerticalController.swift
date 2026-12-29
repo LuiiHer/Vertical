@@ -1580,6 +1580,9 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
                 self?.refreshContentRules()
                 self?.syncBrowserState()
             }
+            WebExtensionHelper.shared.onActionChanged = { [weak self] in
+                self?.syncExtensionPresentation()
+            }
             for ctrl in WebExtensionHelper.shared.allLoadedControllers {
                 ctrl.didOpenWindow(self)
             }
@@ -4881,31 +4884,37 @@ final class VerticalController: NSObject, NSApplicationDelegate, NSWindowDelegat
         let nextTabs = tabs.map(tabPresentation)
         if bState.tabs != nextTabs { bState.tabs = nextTabs }
         if #available(macOS 15.4, *), !privateBrowsing {
-            let helper = WebExtensionHelper.shared
-            let stamp = helper.presentationStamp()
-            if let stamp, stamp == lastExtensionPresentation { return }
-            lastExtensionPresentation = stamp
-            let nextExtensions = helper.listExtensions().map { meta in
-                ExtensionItem(
-                    id: meta["id"] as? String ?? "",
-                    name: meta["name"] as? String ?? tr("Extensión"),
-                    version: meta["version"] as? String ?? "1.0",
-                    description: meta["description"] as? String ?? "",
-                    iconPath: meta["iconPath"] as? String,
-                    enabled: meta["enabled"] as? Bool ?? true,
-                    isLoaded: meta["isLoaded"] as? Bool ?? false,
-                    hasPopup: meta["hasPopup"] as? Bool ?? true,
-                    isAdapted: meta["isAdapted"] as? Bool ?? false,
-                    canAdapt: meta["canAdapt"] as? Bool ?? false,
-                    isFreshBitwardenTrial: meta["isFreshBitwardenTrial"] as? Bool ?? false,
-                    isBundled: meta["isBundled"] as? Bool ?? false,
-                    compatibilityWarning: meta["compatibilityWarning"] as? String,
-                    permissions: meta["grantedPermissions"] as? [String] ?? meta["requestedPermissions"] as? [String] ?? [],
-                    hostPermissions: meta["grantedHosts"] as? [String] ?? meta["requestedPatterns"] as? [String] ?? []
-                )
-            }
-            if bState.extensions != nextExtensions { bState.extensions = nextExtensions }
+            syncExtensionPresentation()
         }
+    }
+
+    @available(macOS 15.4, *)
+    private func syncExtensionPresentation() {
+        let bState = browserState
+        let helper = WebExtensionHelper.shared
+        let stamp = helper.presentationStamp()
+        if let stamp, stamp == lastExtensionPresentation { return }
+        lastExtensionPresentation = stamp
+        let nextExtensions = helper.listExtensions().map { meta in
+            ExtensionItem(
+                id: meta["id"] as? String ?? "",
+                name: meta["name"] as? String ?? tr("Extensión"),
+                version: meta["version"] as? String ?? "1.0",
+                description: meta["description"] as? String ?? "",
+                iconPath: meta["iconPath"] as? String,
+                enabled: meta["enabled"] as? Bool ?? true,
+                isLoaded: meta["isLoaded"] as? Bool ?? false,
+                hasPopup: meta["hasPopup"] as? Bool ?? true,
+                isAdapted: meta["isAdapted"] as? Bool ?? false,
+                canAdapt: meta["canAdapt"] as? Bool ?? false,
+                isFreshBitwardenTrial: meta["isFreshBitwardenTrial"] as? Bool ?? false,
+                isBundled: meta["isBundled"] as? Bool ?? false,
+                compatibilityWarning: meta["compatibilityWarning"] as? String,
+                permissions: meta["grantedPermissions"] as? [String] ?? meta["requestedPermissions"] as? [String] ?? [],
+                hostPermissions: meta["grantedHosts"] as? [String] ?? meta["requestedPatterns"] as? [String] ?? []
+            )
+        }
+        if bState.extensions != nextExtensions { bState.extensions = nextExtensions }
     }
 
     private func tabPresentation(_ tab: Tab) -> TabModel {
