@@ -409,6 +409,7 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
     private var activePopup: (context: WKWebExtensionContext, action: WKWebExtension.Action, popover: NSPopover)?
     private var popupWindows: [ExtensionPopupWindowController] = []
     var onRegistryChanged: (() -> Void)?
+    var onActionChanged: (() -> Void)?
     var onInitialRestoreCompleted: (() -> Void)?
     #if VERTICAL_ISOLATED_BUILD
     var qaPhaseLogger: ((String) -> Void)?
@@ -1167,26 +1168,7 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
         for host in ext.optionalPermissionMatchPatterns where grantedOptionalHosts.contains(host.string) {
             context.setPermissionStatus(.grantedExplicitly, for: host)
         }
-        if (record["source"] as? String) == Source.publisherCRX3.rawValue,
-           (grantedOptionalPerms.contains(WKWebExtension.Permission.nativeMessaging.rawValue)
-            || permissions.contains(WKWebExtension.Permission.nativeMessaging.rawValue)),
-           let extID = record["id"] as? String {
-            let expectedVer = (record["version"] as? String) ?? ""
-            let expectedSHA = record["sourceSHA256"] as? String
-            let uid = context.uniqueIdentifier
-            let objID = ObjectIdentifier(context)
-            Task { @MainActor [weak context] in
-                guard context != nil else { return }
-                _ = try? await NativeMessagingBridge.shared.verifyExtensionIntegrityIfNeeded(
-                    contextUniqueID: uid,
-                    contextObjectID: objID,
-                    extensionID: extID,
-                    expectedVersion: expectedVer,
-                    installedDirectory: url,
-                    expectedCRXSHA256: expectedSHA
-                )
-            }
-        }
+        // NativeMessagingBridge verifies the package when it authorizes a native host.
         return context
     }
 
@@ -2039,8 +2021,7 @@ final class WebExtensionHelper: NSObject, WKWebExtensionControllerDelegate {
                                 didUpdate action: WKWebExtension.Action,
                                 forExtensionContext context: WKWebExtensionContext) {
         guard isKnownController(controller), context.isLoaded else { return }
-        presentationRevision &+= 1
-        onRegistryChanged?()
+        onActionChanged?()
     }
 
     // MARK: - Runtime consent
