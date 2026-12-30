@@ -26353,27 +26353,29 @@ extension VerticalController {
         let candidates = nowPlayingCandidates()
         let selected = candidates.first(where: { $0.id == activeID })
             ?? candidates.max(by: { $0.lastActiveSeq < $1.lastActiveSeq })
-        let next = selected.map { tab in
-            let tabURL = tab.web?.url?.absoluteString ?? (tab.data["url"] as? String) ?? ""
-            let resolvedFavicon = localFavicon(
-                tab.data["favicon"] as? String,
-                url: tabURL,
-                in: tab.data["spaceId"] as? String,
-                web: tab.web
-            )
-            return NowPlayingItem(
-                id: tab.id,
-                title: (tab.data["customTitle"] as? String)
-                    ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
-                url: tabURL,
-                favicon: resolvedFavicon,
-                paused: tab.mediaPausedByStrip,
-                muted: tab.data["isMuted"] as? Bool == true,
-                progress: showProgress ? tab.mediaProgress : nil
-            )
-        }
+        let next = selected.map { nowPlayingItem(for: $0, showProgress: showProgress) }
         if browserState.nowPlaying != next { browserState.nowPlaying = next }
         updateNowPlayingProgressTimer(selected: selected)
+    }
+
+    private func nowPlayingItem(for tab: Tab, showProgress: Bool) -> NowPlayingItem {
+        let tabURL = tab.web?.url?.absoluteString ?? (tab.data["url"] as? String) ?? ""
+        let resolvedFavicon = localFavicon(
+            tab.data["favicon"] as? String,
+            url: tabURL,
+            in: tab.data["spaceId"] as? String,
+            web: tab.web
+        )
+        return NowPlayingItem(
+            id: tab.id,
+            title: (tab.data["customTitle"] as? String)
+                ?? tab.web?.title ?? (tab.data["title"] as? String) ?? "",
+            url: tabURL,
+            favicon: resolvedFavicon,
+            paused: tab.mediaPausedByStrip,
+            muted: tab.data["isMuted"] as? Bool == true,
+            progress: showProgress ? tab.mediaProgress : nil
+        )
     }
 
     private func updateNowPlayingProgressTimer(selected: Tab?) {
@@ -26416,13 +26418,15 @@ extension VerticalController {
                 in: nil,
                 contentWorld: TabAudio.world
             )
-            guard tab.navigationGeneration == generation,
+            guard tab.web === web,
+                  tab.navigationGeneration == generation,
                   self.browserState.nowPlaying?.id == tab.id,
+                  self.config["nowPlayingShowProgress"] as? Bool != false,
                   !tab.mediaPausedByStrip else { return }
             let nextProgress = (raw as? NSNumber).map { max(0.0, min(1.0, $0.doubleValue)) }
             if tab.mediaProgress != nextProgress {
                 tab.mediaProgress = nextProgress
-                self.syncNowPlaying()
+                self.browserState.nowPlaying = self.nowPlayingItem(for: tab, showProgress: true)
             }
         }
     }

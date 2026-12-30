@@ -942,10 +942,7 @@ struct SidebarView<Address: View, Footer: View>: View {
                 ScrollViewReader { scrollProxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            let projection = SidebarProjection(
-                                tabs: state.tabs, groups: state.sidebarGroups, favorites: state.favorites,
-                                spaceID: state.activeSpaceId, activeTabID: state.activeTabId
-                            )
+                            let projection = state.sidebarProjection
                             if SidebarRendererConfig.appkitFavorites {
                                 appKitFavoritesView(projection: projection)
                                     .offset(x: railExpanded ? hoverViewport?.minX ?? 0 : 0)
