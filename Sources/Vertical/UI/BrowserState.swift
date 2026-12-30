@@ -383,10 +383,16 @@ public final class BrowserState {
 
     // Spaces & Navigation
     public var spaces: [SpaceModel] = []
-    public var activeSpaceId: String = "space-general"
+    public var activeSpaceId: String = "space-general" {
+        didSet { cachedSidebarProjection = nil }
+    }
     public var spaceTransitionDirection: Int = 1
-    public var tabs: [TabModel] = []
-    public var activeTabId: String = ""
+    public var tabs: [TabModel] = [] {
+        didSet { cachedSidebarProjection = nil }
+    }
+    public var activeTabId: String = "" {
+        didSet { cachedSidebarProjection = nil }
+    }
     public var activeTabURL: String = ""
 
     var usesNewTabBackdrop: Bool {
@@ -457,7 +463,9 @@ public final class BrowserState {
     var onSetSpaceRoute: ((String, String?) -> Void)?
     var quickAccess: [TabModel] = []
     var onResolveShortcutIcons: (() -> Void)?
-    var favorites: [TabModel] = []
+    var favorites: [TabModel] = [] {
+        didSet { cachedSidebarProjection = nil }
+    }
     var favoriteColumns = 0
     var favoriteRows: Int {
         guard let raw = preferences["favoriteRows"], let rows = Int(raw),
@@ -562,7 +570,25 @@ public final class BrowserState {
 
     // Settings Tab / Page
     public var isSettingsOpen: Bool = false
-    var sidebarGroups: [SidebarGroup] = []
+    var sidebarGroups: [SidebarGroup] = [] {
+        didSet { cachedSidebarProjection = nil }
+    }
+
+    @ObservationIgnored private var cachedSidebarProjection: SidebarProjection?
+
+    var sidebarProjection: SidebarProjection {
+        // Read the observable inputs even on a cache hit so each sidebar tracks them.
+        let inputs = (tabs: tabs, groups: sidebarGroups, favorites: favorites,
+                      spaceID: activeSpaceId, activeTabID: activeTabId)
+        if let cachedSidebarProjection { return cachedSidebarProjection }
+        let projection = SidebarProjection(
+            tabs: inputs.tabs, groups: inputs.groups, favorites: inputs.favorites,
+            spaceID: inputs.spaceID, activeTabID: inputs.activeTabID
+        )
+        cachedSidebarProjection = projection
+        return projection
+    }
+
     var allSidebarGroups: [SidebarGroup] = []
     let tabDragWindowID = UUID()
     public var settingsSection: SettingsSection = .general
